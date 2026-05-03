@@ -1,0 +1,40 @@
+package com.haunc0716.fithire.service;
+
+import com.haunc0716.fithire.configuration.AuthProperties;
+import com.haunc0716.fithire.entity.User;
+import com.haunc0716.fithire.enums.Role;
+import com.haunc0716.fithire.enums.UserStatus;
+import com.haunc0716.fithire.repository.UserRepository;
+import java.util.Locale;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@RequiredArgsConstructor
+public class InternalAdminBootstrapService implements ApplicationRunner {
+
+    private final UserRepository userRepository;
+    private final AuthProperties authProperties;
+
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        String adminEmail = authProperties.getInternalAdmin().getEmail().trim().toLowerCase(Locale.ROOT);
+
+        userRepository.findByEmailIgnoreCase(adminEmail)
+                .ifPresentOrElse(existing -> {
+                    existing.setRole(Role.ADMIN);
+                    if (existing.getStatus() == null) {
+                        existing.setStatus(UserStatus.ACTIVE);
+                    }
+                }, () -> userRepository.save(User.builder()
+                        .email(adminEmail)
+                        .fullName(authProperties.getInternalAdmin().getFullName().trim())
+                        .role(Role.ADMIN)
+                        .status(UserStatus.ACTIVE)
+                        .build()));
+    }
+}
