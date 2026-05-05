@@ -25,6 +25,7 @@ public class AuthService {
 
     private final GoogleTokenVerifierService googleTokenVerifierService;
     private final UserService userService;
+    private final UserSubscriptionProvisioningService userSubscriptionProvisioningService;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final AuthProperties authProperties;
@@ -33,6 +34,7 @@ public class AuthService {
     public AuthResponse authenticateWithGoogle(String idToken, HttpServletResponse response) {
         GoogleUserInfo googleUserInfo = googleTokenVerifierService.verify(idToken);
         User user = userService.handleGoogleLogin(googleUserInfo);
+        userSubscriptionProvisioningService.ensureDefaultFreeSubscription(user);
 
         refreshTokenService.revokeAllByUser(user);
         String refreshToken = refreshTokenService.issueRefreshToken(user);
