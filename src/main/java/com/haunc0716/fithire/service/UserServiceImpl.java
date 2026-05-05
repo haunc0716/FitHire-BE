@@ -8,8 +8,10 @@ import com.haunc0716.fithire.exception.ForbiddenAccountException;
 import com.haunc0716.fithire.exception.UnauthorizedException;
 import com.haunc0716.fithire.repository.UserRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +45,21 @@ public class UserServiceImpl implements UserService {
         return user;
     }
 
+    @Override
+    @Transactional
+    public User updateProfile(Long userId, String fullName, String avatarUrl) {
+        User user = getActiveUserOrThrow(userId);
+        user.setFullName(fullName.trim());
+        user.setAvatarUrl(resolveAvatarUrl(avatarUrl));
+        return userRepository.save(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<User> getAllUsersForAdmin() {
+        return userRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"));
+    }
+
     private User createNewUser(GoogleUserInfo googleUserInfo, String normalizedEmail) {
         return User.builder()
                 .googleId(googleUserInfo.googleId())
@@ -74,6 +91,13 @@ public class UserServiceImpl implements UserService {
             return googleUserInfo.email();
         }
         return fullName.trim();
+    }
+
+    private String resolveAvatarUrl(String avatarUrl) {
+        if (avatarUrl == null || avatarUrl.isBlank()) {
+            return null;
+        }
+        return avatarUrl.trim();
     }
 
     private void validateAccountStatus(User user) {
