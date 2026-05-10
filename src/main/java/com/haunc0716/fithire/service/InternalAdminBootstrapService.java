@@ -30,11 +30,15 @@ public class InternalAdminBootstrapService implements ApplicationRunner {
                     if (existing.getStatus() == null) {
                         existing.setStatus(UserStatus.ACTIVE);
                     }
+                    if (existing.getEmailVerified() == null || !existing.getEmailVerified()) {
+                        existing.setEmailVerified(true);
+                    }
                 }, () -> userRepository.save(User.builder()
                         .email(adminEmail)
                         .fullName(authProperties.getInternalAdmin().getFullName().trim())
                         .role(Role.ADMIN)
                         .status(UserStatus.ACTIVE)
+                        .emailVerified(true)
                         .build()));
     }
 }

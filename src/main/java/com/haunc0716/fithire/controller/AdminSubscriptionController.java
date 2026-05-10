@@ -21,31 +21,31 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin/subscriptions")
 @RequiredArgsConstructor
-@Tag(name = "Admin Subscription API", description = "CRUD gói subscription dành cho quản trị viên.")
+@Tag(name = "API Quản trị Gói dịch vụ", description = "CRUD gói dịch vụ dành cho quản trị viên.")
 public class AdminSubscriptionController {
 
     private final SubscriptionService subscriptionService;
 
     @GetMapping
-    @Operation(summary = "Lấy danh sách subscription", description = "Lấy toàn bộ gói, bao gồm ACTIVE và INACTIVE.")
+    @Operation(summary = "Lấy danh sách gói dịch vụ", description = "Lấy toàn bộ gói, bao gồm ACTIVE và INACTIVE.")
     public ResponseEntity<List<AdminSubscriptionResponse>> getAll() {
         return ResponseEntity.ok(subscriptionService.getAllSubscriptionsForAdmin());
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Lấy chi tiết subscription", description = "Lấy thông tin 1 gói theo id.")
+    @Operation(summary = "Lấy chi tiết gói dịch vụ", description = "Lấy thông tin 1 gói theo id.")
     public ResponseEntity<AdminSubscriptionResponse> getById(@PathVariable Long id) {
         return ResponseEntity.ok(subscriptionService.getSubscriptionByIdForAdmin(id));
     }
 
     @PostMapping
-    @Operation(summary = "Tạo subscription", description = "Tạo mới gói subscription.")
+    @Operation(summary = "Tạo gói dịch vụ", description = "Tạo mới gói dịch vụ.")
     public ResponseEntity<AdminSubscriptionResponse> create(@Valid @RequestBody SubscriptionUpsertRequest request) {
         return ResponseEntity.ok(subscriptionService.createSubscription(request));
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Cập nhật subscription", description = "Cập nhật toàn bộ thông tin gói theo id.")
+    @Operation(summary = "Cập nhật gói dịch vụ", description = "Cập nhật toàn bộ thông tin gói theo id.")
     public ResponseEntity<AdminSubscriptionResponse> update(
             @PathVariable Long id,
             @Valid @RequestBody SubscriptionUpsertRequest request
@@ -54,10 +54,9 @@ public class AdminSubscriptionController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Xóa subscription", description = "Xóa gói nếu chưa phát sinh đăng ký người dùng.")
+    @Operation(summary = "Xóa gói dịch vụ", description = "Xóa gói nếu chưa phát sinh đăng ký người dùng.")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         subscriptionService.deleteSubscription(id);
         return ResponseEntity.noContent().build();
     }
 }
-

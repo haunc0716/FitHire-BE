@@ -21,14 +21,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
-@Tag(name = "User API", description = "Quản lý hồ sơ người dùng hiện tại.")
+@Tag(name = "API Người dùng", description = "Quản lý hồ sơ người dùng hiện tại.")
 public class UserController {
 
     private final UserService userService;
 
     @GetMapping("/me")
     @Operation(
-            summary = "Lấy profile hiện tại",
+            summary = "Lấy hồ sơ hiện tại",
             description = "Trả về hồ sơ của người dùng đang đăng nhập."
     )
     public ResponseEntity<UserResponse> myProfile(@AuthenticationPrincipal AuthUserPrincipal principal) {
@@ -42,7 +42,7 @@ public class UserController {
 
     @PutMapping("/me")
     @Operation(
-            summary = "Cập nhật profile hiện tại",
+            summary = "Cập nhật hồ sơ hiện tại",
             description = "Cập nhật thông tin cơ bản của người dùng đang đăng nhập."
     )
     public ResponseEntity<UserResponse> updateMyProfile(

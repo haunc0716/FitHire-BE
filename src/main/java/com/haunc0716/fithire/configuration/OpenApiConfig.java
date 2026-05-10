@@ -19,7 +19,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("FitHire API")
                         .version("v1")
-                        .description("API documentation for FitHire backend"))
+                        .description("Tài liệu API cho backend FitHire"))
                 .addSecurityItem(new SecurityRequirement().addList(securitySchemeName))
                 .components(new Components()
                         .addSecuritySchemes(

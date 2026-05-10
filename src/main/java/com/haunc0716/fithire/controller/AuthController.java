@@ -1,7 +1,14 @@
 package com.haunc0716.fithire.controller;
 
 import com.haunc0716.fithire.configuration.AuthUserPrincipal;
+import com.haunc0716.fithire.dto.auth.request.ChangePasswordRequest;
+import com.haunc0716.fithire.dto.auth.request.EmailPasswordLoginRequest;
+import com.haunc0716.fithire.dto.auth.request.EmailPasswordRegisterRequest;
+import com.haunc0716.fithire.dto.auth.request.ForgotPasswordRequest;
 import com.haunc0716.fithire.dto.auth.request.GoogleAuthRequest;
+import com.haunc0716.fithire.dto.auth.request.ResendVerificationCodeRequest;
+import com.haunc0716.fithire.dto.auth.request.ResetPasswordRequest;
+import com.haunc0716.fithire.dto.auth.request.VerifyEmailRequest;
 import com.haunc0716.fithire.dto.auth.response.AccessTokenResponse;
 import com.haunc0716.fithire.dto.auth.response.AuthResponse;
 import com.haunc0716.fithire.dto.user.response.UserResponse;
@@ -24,23 +31,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
-@Tag(
-        name = "Auth API",
-        description = "Nhóm API xác thực của FitHire: đăng nhập Google, làm mới token, lấy thông tin người dùng hiện tại và đăng xuất."
-)
+@Tag(name = "API Xác thực", description = "Các API xác thực và phân quyền.")
 public class AuthController {
 
     private final AuthService authService;
 
-    /**
-     * Dùng để đăng nhập bằng Google ID Token.
-     * Nếu hợp lệ, API trả về access token và ghi refresh token vào HttpOnly cookie.
-     */
     @PostMapping("/google")
-    @Operation(
-            summary = "Đăng nhập Google",
-            description = "Xác thực Google ID Token, tạo phiên đăng nhập mới và trả về thông tin người dùng kèm access token."
-    )
+    @Operation(summary = "Đăng nhập bằng Google")
     public ResponseEntity<AuthResponse> googleLogin(
             @Valid @RequestBody GoogleAuthRequest request,
             HttpServletResponse response
@@ -48,14 +45,49 @@ public class AuthController {
         return ResponseEntity.ok(authService.authenticateWithGoogle(request.idToken(), response));
     }
 
-    /**
-     * Dùng refresh token trong cookie để cấp lại access token mới khi access token cũ hết hạn.
-     */
+    @PostMapping("/register")
+    @Operation(summary = "Đăng ký bằng email và mật khẩu")
+    public ResponseEntity<AuthResponse> register(
+            @Valid @RequestBody EmailPasswordRegisterRequest request,
+            HttpServletResponse response
+    ) {
+        return ResponseEntity.ok(authService.register(
+                request.email(),
+                request.password(),
+                request.fullName(),
+                response
+        ));
+    }
+
+    @PostMapping("/login")
+    @Operation(summary = "Đăng nhập bằng email và mật khẩu")
+    public ResponseEntity<AuthResponse> login(
+            @Valid @RequestBody EmailPasswordLoginRequest request,
+            HttpServletResponse response
+    ) {
+        return ResponseEntity.ok(authService.login(request.email(), request.password(), response));
+    }
+
+    @PostMapping("/verify-email")
+    @Operation(summary = "Xác thực email bằng mã OTP")
+    public ResponseEntity<AuthResponse> verifyEmail(
+            @Valid @RequestBody VerifyEmailRequest request,
+            HttpServletResponse response
+    ) {
+        return ResponseEntity.ok(authService.verifyEmail(request.email(), request.code(), response));
+    }
+
+    @PostMapping("/resend-verification-code")
+    @Operation(summary = "Gửi lại mã xác thực email")
+    public ResponseEntity<Void> resendVerificationCode(
+            @Valid @RequestBody ResendVerificationCodeRequest request
+    ) {
+        authService.resendVerificationCode(request.email());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/refresh")
-    @Operation(
-            summary = "Làm mới access token",
-            description = "Đọc refresh token từ cookie, xoay vòng refresh token và trả về access token mới."
-    )
+    @Operation(summary = "Làm mới access token")
     public ResponseEntity<AccessTokenResponse> refresh(
             HttpServletRequest request,
             HttpServletResponse response
@@ -63,14 +95,8 @@ public class AuthController {
         return ResponseEntity.ok(authService.refresh(request, response));
     }
 
-    /**
-     * Trả về thông tin tài khoản của người dùng đang đăng nhập.
-     */
     @GetMapping("/me")
-    @Operation(
-            summary = "Lấy thông tin người dùng hiện tại",
-            description = "Yêu cầu access token hợp lệ trong header Authorization và trả về hồ sơ người dùng đang đăng nhập."
-    )
+    @Operation(summary = "Lấy hồ sơ người dùng hiện tại")
     public ResponseEntity<UserResponse> me(@AuthenticationPrincipal AuthUserPrincipal principal) {
         if (principal == null) {
             throw new UnauthorizedException("Unauthorized.");
@@ -78,14 +104,35 @@ public class AuthController {
         return ResponseEntity.ok(authService.me(principal));
     }
 
-    /**
-     * Thu hồi refresh token hiện tại và xóa cookie để kết thúc phiên đăng nhập.
-     */
+    @PostMapping("/change-password")
+    @Operation(summary = "Đổi mật khẩu")
+    public ResponseEntity<Void> changePassword(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthorized.");
+        }
+        authService.changePassword(principal, request.oldPassword(), request.newPassword());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/forgot-password")
+    @Operation(summary = "Gửi yêu cầu đặt lại mật khẩu")
+    public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.forgotPassword(request.email());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/reset-password")
+    @Operation(summary = "Đặt lại mật khẩu bằng token")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request.token(), request.newPassword());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/logout")
-    @Operation(
-            summary = "Đăng xuất",
-            description = "Vô hiệu hóa refresh token hiện tại và xóa cookie refresh token trên client."
-    )
+    @Operation(summary = "Đăng xuất")
     public ResponseEntity<Void> logout(
             HttpServletRequest request,
             HttpServletResponse response

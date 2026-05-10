@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/subscriptions")
 @RequiredArgsConstructor
-@Tag(name = "Subscription API", description = "API cho bảng giá, checkout, mô phỏng thanh toán và theo dõi quota.")
+@Tag(name = "API Gói dịch vụ", description = "API cho bảng giá, đăng ký gói, mô phỏng thanh toán và theo dõi hạn mức.")
 public class SubscriptionController {
 
     private final SubscriptionService subscriptionService;
@@ -38,13 +38,13 @@ public class SubscriptionController {
     private final UsageTrackingService usageTrackingService;
 
     @GetMapping("/plans")
-    @Operation(summary = "Lấy danh sách gói đang hoạt động", description = "Endpoint public để FE render trang pricing.")
+    @Operation(summary = "Lấy danh sách gói đang hoạt động", description = "API công khai để FE hiển thị trang bảng giá.")
     public ResponseEntity<List<SubscriptionPlanResponse>> getPlans() {
         return ResponseEntity.ok(subscriptionService.getActivePlans());
     }
 
     @PostMapping("/checkout")
-    @Operation(summary = "Checkout gói", description = "Tạo user subscription và payment theo flow phase 2.")
+    @Operation(summary = "Đăng ký gói", description = "Tạo đăng ký gói cho người dùng và bản ghi thanh toán theo luồng phase 2.")
     public ResponseEntity<CheckoutResponse> checkout(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @Valid @RequestBody CheckoutRequest request
@@ -56,7 +56,7 @@ public class SubscriptionController {
     }
 
     @GetMapping("/me")
-    @Operation(summary = "Lấy subscription của tôi", description = "Lấy danh sách gói đã mua và lịch sử thanh toán của user.")
+    @Operation(summary = "Lấy gói dịch vụ của tôi", description = "Lấy danh sách gói đã mua và lịch sử thanh toán của người dùng.")
     public ResponseEntity<MySubscriptionSnapshotResponse> getMySubscriptions(
             @AuthenticationPrincipal AuthUserPrincipal principal
     ) {
@@ -68,7 +68,7 @@ public class SubscriptionController {
     }
 
     @PostMapping("/payments/{paymentId}/success")
-    @Operation(summary = "Mô phỏng thanh toán thành công", description = "User tự mô phỏng SUCCESS cho payment PENDING của chính mình.")
+    @Operation(summary = "Mô phỏng thanh toán thành công", description = "Người dùng tự mô phỏng SUCCESS cho payment PENDING của chính mình.")
     public ResponseEntity<PaymentResponse> simulateSuccess(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable Long paymentId
@@ -80,7 +80,7 @@ public class SubscriptionController {
     }
 
     @PostMapping("/payments/{paymentId}/failed")
-    @Operation(summary = "Mô phỏng thanh toán thất bại", description = "User tự mô phỏng FAILED cho payment PENDING của chính mình.")
+    @Operation(summary = "Mô phỏng thanh toán thất bại", description = "Người dùng tự mô phỏng FAILED cho payment PENDING của chính mình.")
     public ResponseEntity<PaymentResponse> simulateFailed(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable Long paymentId
@@ -92,7 +92,7 @@ public class SubscriptionController {
     }
 
     @GetMapping("/me/entitlements")
-    @Operation(summary = "Lấy quyền sử dụng hiện tại", description = "Tổng hợp quota tính từ các subscription đang active.")
+    @Operation(summary = "Lấy quyền sử dụng hiện tại", description = "Tổng hợp hạn mức từ các gói dịch vụ đang active.")
     public ResponseEntity<EntitlementResponse> getEntitlements(
             @AuthenticationPrincipal AuthUserPrincipal principal
     ) {
@@ -104,7 +104,7 @@ public class SubscriptionController {
     }
 
     @PostMapping("/usage/consume")
-    @Operation(summary = "Trừ lượt sử dụng tính năng", description = "Ghi nhận usage khi user dùng tính năng có quota.")
+    @Operation(summary = "Trừ lượt sử dụng tính năng", description = "Ghi nhận usage khi người dùng sử dụng tính năng có hạn mức.")
     public ResponseEntity<ConsumeUsageResponse> consumeUsage(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @Valid @RequestBody ConsumeUsageRequest request
