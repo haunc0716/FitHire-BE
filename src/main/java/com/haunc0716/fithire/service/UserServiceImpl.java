@@ -265,6 +265,30 @@ public class UserServiceImpl implements UserService {
         return userRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public User getUserByIdForAdmin(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng."));
+    }
+
+    @Override
+    @Transactional
+    public User updateUserStatusForAdmin(Long actorUserId, Long targetUserId, UserStatus status) {
+        if (status == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái tài khoản không hợp lệ.");
+        }
+
+        if (actorUserId != null && actorUserId.equals(targetUserId) && status != UserStatus.ACTIVE) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Không thể tự khóa hoặc vô hiệu hóa chính tài khoản admin.");
+        }
+
+        User user = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng."));
+        user.setStatus(status);
+        return userRepository.save(user);
+    }
+
     private User createNewUser(GoogleUserInfo googleUserInfo, String normalizedEmail, String rawPassword) {
         return User.builder()
                 .googleId(googleUserInfo.googleId())

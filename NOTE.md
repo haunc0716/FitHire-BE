@@ -348,3 +348,49 @@ Backend FitHire sẽ theo:
 
 **Owner BE:** (Haunc0716)
 **Project:** FitHire
+
+---
+
+# 13. API Test Checklist (Phase nền tảng)
+
+## Auth core
+
+* `POST /api/auth/register`
+* `POST /api/auth/login`
+* `POST /api/auth/google`
+* `POST /api/auth/verify-email`
+* `POST /api/auth/resend-verification-code`
+* `POST /api/auth/refresh`
+* `POST /api/auth/logout`
+* `POST /api/auth/change-password`
+* `POST /api/auth/forgot-password`
+* `POST /api/auth/reset-password`
+
+## User profile
+
+* `GET /api/users/me`
+* `PUT /api/users/me`
+
+## Admin users
+
+* `GET /api/admin/users`
+* `GET /api/admin/users/{id}`
+* `PUT /api/admin/users/{id}/status`
+
+## Subscription + payment mock
+
+* `GET /api/subscriptions/plans`
+* `POST /api/subscriptions/checkout`
+* `GET /api/subscriptions/me`
+* `GET /api/subscriptions/me/entitlements`
+* `POST /api/subscriptions/usage/consume`
+* `POST /api/subscriptions/payments/{paymentId}/success`
+* `POST /api/subscriptions/payments/{paymentId}/failed`
+
+## Payment history
+
+* `GET /api/payments/me`
+* `GET /api/admin/payments`
+* `GET /api/admin/payments/{id}`
+* `POST /api/admin/payments/{paymentId}/success`
+* `POST /api/admin/payments/{paymentId}/failed`
