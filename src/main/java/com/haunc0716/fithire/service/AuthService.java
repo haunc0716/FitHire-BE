@@ -111,12 +111,6 @@ public class AuthService {
         );
     }
 
-    @Transactional(readOnly = true)
-    public UserResponse me(AuthUserPrincipal principal) {
-        User user = userService.getActiveUserOrThrow(principal.userId());
-        return UserResponse.from(user);
-    }
-
     @Transactional
     public void changePassword(AuthUserPrincipal principal, String oldPassword, String newPassword) {
         User user = userService.changePassword(principal.userId(), oldPassword, newPassword);

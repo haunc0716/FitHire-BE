@@ -2,6 +2,7 @@ package com.haunc0716.fithire.service;
 
 import com.haunc0716.fithire.dto.auth.model.GoogleUserInfo;
 import com.haunc0716.fithire.entity.User;
+import com.haunc0716.fithire.enums.UserStatus;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,6 +29,10 @@ public interface UserService {
     User updateProfile(Long userId, String fullName, String avatarUrl);
 
     List<User> getAllUsersForAdmin();
+
+    User getUserByIdForAdmin(Long userId);
+
+    User updateUserStatusForAdmin(Long actorUserId, Long targetUserId, UserStatus status);
 
     record GoogleLoginResult(User user, String generatedPassword, String verificationCode) {
     }

@@ -11,7 +11,6 @@ import com.haunc0716.fithire.dto.auth.request.ResetPasswordRequest;
 import com.haunc0716.fithire.dto.auth.request.VerifyEmailRequest;
 import com.haunc0716.fithire.dto.auth.response.AccessTokenResponse;
 import com.haunc0716.fithire.dto.auth.response.AuthResponse;
-import com.haunc0716.fithire.dto.user.response.UserResponse;
 import com.haunc0716.fithire.exception.UnauthorizedException;
 import com.haunc0716.fithire.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,7 +21,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -93,15 +91,6 @@ public class AuthController {
             HttpServletResponse response
     ) {
         return ResponseEntity.ok(authService.refresh(request, response));
-    }
-
-    @GetMapping("/me")
-    @Operation(summary = "Lấy hồ sơ người dùng hiện tại")
-    public ResponseEntity<UserResponse> me(@AuthenticationPrincipal AuthUserPrincipal principal) {
-        if (principal == null) {
-            throw new UnauthorizedException("Unauthorized.");
-        }
-        return ResponseEntity.ok(authService.me(principal));
     }
 
     @PostMapping("/change-password")
