@@ -10,16 +10,19 @@ public record UserResponse(
         String email,
         String fullName,
         String avatarUrl,
+        boolean emailVerified,
         Role role,
         UserStatus status,
         Instant lastLoginAt
 ) {
     public static UserResponse from(User user) {
+        boolean verified = Boolean.TRUE.equals(user.getEmailVerified());
         return new UserResponse(
                 user.getId(),
                 user.getEmail(),
                 user.getFullName(),
                 user.getAvatarUrl(),
+                verified,
                 user.getRole(),
                 user.getStatus(),
                 user.getLastLoginAt()

@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin/payments")
 @RequiredArgsConstructor
-@Tag(name = "Admin Payment API", description = "API quản trị để chuyển trạng thái thanh toán thủ công.")
+@Tag(name = "API Quản trị Thanh toán", description = "Các API quản trị để chuyển trạng thái thanh toán thủ công.")
 public class AdminPaymentController {
 
     private final PaymentService paymentService;

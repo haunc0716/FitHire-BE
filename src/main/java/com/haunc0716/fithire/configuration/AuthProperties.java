@@ -22,6 +22,18 @@ public class AuthProperties {
 
     private boolean refreshCookieSecure = false;
 
+    @Min(1)
+    private long passwordResetTokenExpirationMinutes = 30;
+
+    @Min(1)
+    private long emailVerificationCodeExpirationMinutes = 10;
+
+    @Min(1)
+    private long emailVerificationResendCooldownSeconds = 60;
+
+    @Min(1)
+    private int emailVerificationMaxAttempts = 5;
+
     @Getter
     @Setter
     public static class Jwt {

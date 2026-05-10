@@ -7,12 +7,14 @@ import com.haunc0716.fithire.dto.auth.response.AccessTokenResponse;
 import com.haunc0716.fithire.dto.auth.response.AuthResponse;
 import com.haunc0716.fithire.dto.user.response.UserResponse;
 import com.haunc0716.fithire.entity.User;
+import com.haunc0716.fithire.enums.UserStatus;
 import com.haunc0716.fithire.exception.UnauthorizedException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
@@ -29,23 +31,68 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final AuthProperties authProperties;
+    private final AuthMailService authMailService;
 
     @Transactional
     public AuthResponse authenticateWithGoogle(String idToken, HttpServletResponse response) {
         GoogleUserInfo googleUserInfo = googleTokenVerifierService.verify(idToken);
-        User user = userService.handleGoogleLogin(googleUserInfo);
+        UserService.GoogleLoginResult loginResult = userService.handleGoogleLogin(googleUserInfo);
+        User user = loginResult.user();
+
+        if (loginResult.generatedPassword() != null) {
+            authMailService.sendGoogleInitialPassword(user, loginResult.generatedPassword());
+        }
+        if (loginResult.verificationCode() != null) {
+            authMailService.sendEmailVerificationCode(
+                    user,
+                    loginResult.verificationCode(),
+                    authProperties.getEmailVerificationCodeExpirationMinutes()
+            );
+        }
+        if (!isVerified(user)) {
+            throw new UnauthorizedException("Email chưa được xác thực. Vui lòng nhập mã xác thực đã gửi về email.");
+        }
+
         userSubscriptionProvisioningService.ensureDefaultFreeSubscription(user);
+        return startSession(user, response);
+    }
 
-        refreshTokenService.revokeAllByUser(user);
-        String refreshToken = refreshTokenService.issueRefreshToken(user);
-        writeRefreshCookie(response, refreshToken, false);
+    @Transactional
+    public AuthResponse register(String email, String password, String fullName, HttpServletResponse response) {
+        UserService.RegistrationResult registrationResult = userService.registerWithEmailPassword(email, password, fullName);
+        authMailService.sendEmailVerificationCode(
+                registrationResult.user(),
+                registrationResult.verificationCode(),
+                authProperties.getEmailVerificationCodeExpirationMinutes()
+        );
+        return startSession(registrationResult.user(), response);
+    }
 
-        String accessToken = jwtService.generateAccessToken(user);
-        return new AuthResponse(
-                accessToken,
-                "Bearer",
-                jwtService.getAccessTokenExpirationSeconds(),
-                UserResponse.from(user)
+    @Transactional
+    public AuthResponse login(String email, String password, HttpServletResponse response) {
+        User user = userService.authenticateWithEmailPassword(email, password);
+        userSubscriptionProvisioningService.ensureDefaultFreeSubscription(user);
+        return startSession(user, response);
+    }
+
+    @Transactional
+    public AuthResponse verifyEmail(String email, String code, HttpServletResponse response) {
+        UserService.VerificationResult verificationResult = userService.verifyEmail(email, code);
+        userSubscriptionProvisioningService.ensureDefaultFreeSubscription(verificationResult.user());
+        return startSession(verificationResult.user(), response);
+    }
+
+    @Transactional
+    public void resendVerificationCode(String email) {
+        Optional<UserService.ResendVerificationResult> resendResult = userService.resendVerificationCode(email);
+        if (resendResult.isEmpty()) {
+            return;
+        }
+
+        authMailService.sendEmailVerificationCode(
+                resendResult.get().user(),
+                resendResult.get().verificationCode(),
+                authProperties.getEmailVerificationCodeExpirationMinutes()
         );
     }
 
@@ -71,9 +118,48 @@ public class AuthService {
     }
 
     @Transactional
+    public void changePassword(AuthUserPrincipal principal, String oldPassword, String newPassword) {
+        User user = userService.changePassword(principal.userId(), oldPassword, newPassword);
+        refreshTokenService.revokeAllByUser(user);
+    }
+
+    @Transactional
+    public void forgotPassword(String email) {
+        Optional<UserService.PasswordResetTokenIssue> issue = userService.issuePasswordResetToken(email);
+        if (issue.isEmpty()) {
+            return;
+        }
+
+        authMailService.sendPasswordResetToken(
+                issue.get().user(),
+                issue.get().rawToken(),
+                authProperties.getPasswordResetTokenExpirationMinutes()
+        );
+    }
+
+    @Transactional
+    public void resetPassword(String token, String newPassword) {
+        User user = userService.resetPassword(token, newPassword);
+        refreshTokenService.revokeAllByUser(user);
+    }
+
+    @Transactional
     public void logout(HttpServletRequest request, HttpServletResponse response) {
         readRefreshTokenCookie(request).ifPresent(refreshTokenService::revoke);
         writeRefreshCookie(response, "", true);
+    }
+
+    private AuthResponse startSession(User user, HttpServletResponse response) {
+        refreshTokenService.revokeAllByUser(user);
+        String refreshToken = refreshTokenService.issueRefreshToken(user);
+        writeRefreshCookie(response, refreshToken, false);
+
+        return new AuthResponse(
+                jwtService.generateAccessToken(user),
+                "Bearer",
+                jwtService.getAccessTokenExpirationSeconds(),
+                UserResponse.from(user)
+        );
     }
 
     private String getRefreshTokenFromCookie(HttpServletRequest request) {
@@ -81,10 +167,10 @@ public class AuthService {
                 .orElseThrow(() -> new UnauthorizedException("Refresh token not found."));
     }
 
-    private java.util.Optional<String> readRefreshTokenCookie(HttpServletRequest request) {
+    private Optional<String> readRefreshTokenCookie(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
 
         return Arrays.stream(cookies)
@@ -107,5 +193,10 @@ public class AuthService {
                 .build();
 
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    private boolean isVerified(User user) {
+        return user.getStatus() == UserStatus.ACTIVE
+                && Boolean.TRUE.equals(user.getEmailVerified());
     }
 }

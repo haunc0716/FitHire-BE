@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin/users")
 @RequiredArgsConstructor
-@Tag(name = "Admin User API", description = "API dành cho quản trị người dùng.")
+@Tag(name = "API Quản trị Người dùng", description = "Các API dành cho quản trị người dùng.")
 public class AdminUserController {
 
     private final UserService userService;

@@ -55,6 +55,30 @@ public class User {
     @Column(name = "avatar_url", length = 512)
     private String avatarUrl;
 
+    @Column(name = "password_hash", length = 72)
+    private String passwordHash;
+
+    @Column(name = "password_reset_token_hash", length = 64)
+    private String passwordResetTokenHash;
+
+    @Column(name = "password_reset_expires_at")
+    private Instant passwordResetExpiresAt;
+
+    @Column(name = "email_verified")
+    private Boolean emailVerified;
+
+    @Column(name = "email_verification_code_hash", length = 64)
+    private String emailVerificationCodeHash;
+
+    @Column(name = "email_verification_expires_at")
+    private Instant emailVerificationExpiresAt;
+
+    @Column(name = "email_verification_attempts")
+    private Integer emailVerificationAttempts;
+
+    @Column(name = "last_verification_sent_at")
+    private Instant lastVerificationSentAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Role role;
@@ -80,7 +104,13 @@ public class User {
             role = Role.USER;
         }
         if (status == null) {
-            status = UserStatus.ACTIVE;
+            status = UserStatus.INACTIVE;
+        }
+        if (emailVerified == null) {
+            emailVerified = false;
+        }
+        if (emailVerificationAttempts == null) {
+            emailVerificationAttempts = 0;
         }
     }
 }
