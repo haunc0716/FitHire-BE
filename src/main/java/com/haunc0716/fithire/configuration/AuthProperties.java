@@ -16,6 +16,7 @@ public class AuthProperties {
     private Jwt jwt = new Jwt();
     private Google google = new Google();
     private InternalAdmin internalAdmin = new InternalAdmin();
+    private PasswordResetRequest passwordResetRequest = new PasswordResetRequest();
 
     @NotBlank
     private String refreshCookieName = "refreshToken";
@@ -63,5 +64,18 @@ public class AuthProperties {
 
         @NotBlank
         private String fullName;
+    }
+
+    @Getter
+    @Setter
+    public static class PasswordResetRequest {
+        @Min(1)
+        private long cooldownSeconds = 60;
+
+        @Min(1)
+        private int maxRequestsPerWindow = 5;
+
+        @Min(1)
+        private long requestWindowMinutes = 15;
     }
 }

@@ -17,7 +17,9 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -38,6 +40,7 @@ public class UserServiceImpl implements UserService {
     private static final int GENERATED_PASSWORD_LENGTH = 8;
     private static final Pattern PASSWORD_POLICY = Pattern.compile("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,72}$");
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private final Map<Long, CachedPasswordResetToken> passwordResetTokenCache = new ConcurrentHashMap<>();
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -51,33 +54,21 @@ public class UserServiceImpl implements UserService {
 
         User user;
         String generatedPassword = null;
-        String verificationCode = null;
 
         Optional<User> existingUser = userRepository.findByEmailIgnoreCase(normalizedEmail);
         if (existingUser.isPresent()) {
             user = updateExistingUser(existingUser.get(), googleUserInfo);
-            if (!emailVerificationService.isVerified(user)) {
-                try {
-                    verificationCode = emailVerificationService.issueCode(user, false);
-                } catch (ApiException ex) {
-                    if (ex.getStatus() != HttpStatus.TOO_MANY_REQUESTS) {
-                        throw ex;
-                    }
-                }
-            }
         } else {
             generatedPassword = generateRandomPassword();
             user = createNewUser(googleUserInfo, normalizedEmail, generatedPassword);
-            verificationCode = emailVerificationService.issueCode(user, true);
         }
 
         validateNotBlockedOrInactive(user);
-        if (emailVerificationService.isVerified(user)) {
-            user.setLastLoginAt(Instant.now());
-        }
+        applyGoogleVerification(user);
+        user.setLastLoginAt(Instant.now());
 
         User savedUser = userRepository.save(user);
-        return new GoogleLoginResult(savedUser, generatedPassword, verificationCode);
+        return new GoogleLoginResult(savedUser, generatedPassword);
     }
 
     @Override
@@ -210,12 +201,16 @@ public class UserServiceImpl implements UserService {
             return Optional.empty();
         }
 
-        String rawToken = generateRawToken();
-        user.setPasswordResetTokenHash(hashToken(rawToken));
-        user.setPasswordResetExpiresAt(
-                Instant.now().plus(authProperties.getPasswordResetTokenExpirationMinutes(), ChronoUnit.MINUTES)
-        );
-        userRepository.save(user);
+        Instant now = Instant.now();
+        String rawToken = resolveReusablePasswordResetToken(user, now);
+        if (rawToken == null) {
+            rawToken = generateRawToken();
+            Instant expiresAt = now.plus(authProperties.getPasswordResetTokenExpirationMinutes(), ChronoUnit.MINUTES);
+            user.setPasswordResetTokenHash(hashToken(rawToken));
+            user.setPasswordResetExpiresAt(expiresAt);
+            passwordResetTokenCache.put(user.getId(), new CachedPasswordResetToken(rawToken, expiresAt));
+            userRepository.save(user);
+        }
 
         return Optional.of(new PasswordResetTokenIssue(user, rawToken));
     }
@@ -296,9 +291,9 @@ public class UserServiceImpl implements UserService {
                 .fullName(resolveFullName(googleUserInfo))
                 .avatarUrl(googleUserInfo.avatarUrl())
                 .passwordHash(passwordEncoder.encode(rawPassword))
-                .emailVerified(false)
+                .emailVerified(true)
                 .role(Role.USER)
-                .status(UserStatus.INACTIVE)
+                .status(UserStatus.ACTIVE)
                 .build();
     }
 
@@ -314,6 +309,15 @@ public class UserServiceImpl implements UserService {
         user.setFullName(resolveFullName(googleUserInfo));
         user.setAvatarUrl(googleUserInfo.avatarUrl());
         return user;
+    }
+
+    private void applyGoogleVerification(User user) {
+        user.setEmailVerified(true);
+        user.setStatus(UserStatus.ACTIVE);
+        user.setEmailVerificationCodeHash(null);
+        user.setEmailVerificationExpiresAt(null);
+        user.setEmailVerificationAttempts(0);
+        user.setLastVerificationSentAt(null);
     }
 
     private String resolveFullName(GoogleUserInfo googleUserInfo) {
@@ -423,5 +427,38 @@ public class UserServiceImpl implements UserService {
     private void clearPasswordResetToken(User user) {
         user.setPasswordResetTokenHash(null);
         user.setPasswordResetExpiresAt(null);
+        if (user.getId() != null) {
+            passwordResetTokenCache.remove(user.getId());
+        }
+    }
+
+    private String resolveReusablePasswordResetToken(User user, Instant now) {
+        Instant expiresAt = user.getPasswordResetExpiresAt();
+        if (expiresAt == null || !expiresAt.isAfter(now) || !StringUtils.hasText(user.getPasswordResetTokenHash())) {
+            return null;
+        }
+
+        if (user.getId() == null) {
+            return null;
+        }
+
+        CachedPasswordResetToken cachedToken = passwordResetTokenCache.get(user.getId());
+        if (cachedToken == null || !cachedToken.isValidAt(now)) {
+            passwordResetTokenCache.remove(user.getId());
+            return null;
+        }
+
+        if (!hashToken(cachedToken.rawToken()).equals(user.getPasswordResetTokenHash())) {
+            passwordResetTokenCache.remove(user.getId());
+            return null;
+        }
+
+        return cachedToken.rawToken();
+    }
+
+    private record CachedPasswordResetToken(String rawToken, Instant expiresAt) {
+        private boolean isValidAt(Instant at) {
+            return expiresAt != null && expiresAt.isAfter(at);
+        }
     }
 }

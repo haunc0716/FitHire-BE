@@ -5,15 +5,16 @@ import com.haunc0716.fithire.configuration.AuthUserPrincipal;
 import com.haunc0716.fithire.dto.auth.model.GoogleUserInfo;
 import com.haunc0716.fithire.dto.auth.response.AccessTokenResponse;
 import com.haunc0716.fithire.dto.auth.response.AuthResponse;
+import com.haunc0716.fithire.dto.auth.response.ForgotPasswordResponse;
 import com.haunc0716.fithire.dto.user.response.UserResponse;
 import com.haunc0716.fithire.entity.User;
-import com.haunc0716.fithire.enums.UserStatus;
 import com.haunc0716.fithire.exception.UnauthorizedException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -25,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AuthService {
 
+    private static final String FORGOT_PASSWORD_GENERIC_MESSAGE =
+            "Nếu email tồn tại, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu.";
+
     private final GoogleTokenVerifierService googleTokenVerifierService;
     private final UserService userService;
     private final UserSubscriptionProvisioningService userSubscriptionProvisioningService;
@@ -32,6 +36,7 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final AuthProperties authProperties;
     private final AuthMailService authMailService;
+    private final ForgotPasswordRateLimitService forgotPasswordRateLimitService;
 
     @Transactional
     public AuthResponse authenticateWithGoogle(String idToken, HttpServletResponse response) {
@@ -42,21 +47,10 @@ public class AuthService {
         if (loginResult.generatedPassword() != null) {
             authMailService.sendGoogleInitialPassword(user, loginResult.generatedPassword());
         }
-        if (loginResult.verificationCode() != null) {
-            authMailService.sendEmailVerificationCode(
-                    user,
-                    loginResult.verificationCode(),
-                    authProperties.getEmailVerificationCodeExpirationMinutes()
-            );
-        }
-        if (!isVerified(user)) {
-            throw new UnauthorizedException("Email chưa được xác thực. Vui lòng nhập mã xác thực đã gửi về email.");
-        }
 
         userSubscriptionProvisioningService.ensureDefaultFreeSubscription(user);
         return startSession(user, response);
     }
-
     @Transactional
     public AuthResponse register(String email, String password, String fullName, HttpServletResponse response) {
         UserService.RegistrationResult registrationResult = userService.registerWithEmailPassword(email, password, fullName);
@@ -118,17 +112,22 @@ public class AuthService {
     }
 
     @Transactional
-    public void forgotPassword(String email) {
-        Optional<UserService.PasswordResetTokenIssue> issue = userService.issuePasswordResetToken(email);
-        if (issue.isEmpty()) {
-            return;
+    public ForgotPasswordResponse forgotPassword(String email) {
+        String normalizedEmail = normalizeEmail(email);
+        if (!forgotPasswordRateLimitService.isAllowed(normalizedEmail)) {
+            return new ForgotPasswordResponse(FORGOT_PASSWORD_GENERIC_MESSAGE);
         }
 
-        authMailService.sendPasswordResetToken(
-                issue.get().user(),
-                issue.get().rawToken(),
-                authProperties.getPasswordResetTokenExpirationMinutes()
-        );
+        Optional<UserService.PasswordResetTokenIssue> issue = userService.issuePasswordResetToken(normalizedEmail);
+        if (issue.isPresent()) {
+            authMailService.sendPasswordResetToken(
+                    issue.get().user(),
+                    issue.get().rawToken(),
+                    authProperties.getPasswordResetTokenExpirationMinutes()
+            );
+        }
+
+        return new ForgotPasswordResponse(FORGOT_PASSWORD_GENERIC_MESSAGE);
     }
 
     @Transactional
@@ -189,8 +188,8 @@ public class AuthService {
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
-    private boolean isVerified(User user) {
-        return user.getStatus() == UserStatus.ACTIVE
-                && Boolean.TRUE.equals(user.getEmailVerified());
+    private String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 }
+

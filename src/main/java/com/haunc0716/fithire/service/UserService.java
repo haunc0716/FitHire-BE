@@ -34,7 +34,7 @@ public interface UserService {
 
     User updateUserStatusForAdmin(Long actorUserId, Long targetUserId, UserStatus status);
 
-    record GoogleLoginResult(User user, String generatedPassword, String verificationCode) {
+    record GoogleLoginResult(User user, String generatedPassword) {
     }
 
     record RegistrationResult(User user, String verificationCode) {
