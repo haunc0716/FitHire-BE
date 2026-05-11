@@ -11,6 +11,7 @@ import com.haunc0716.fithire.dto.auth.request.ResetPasswordRequest;
 import com.haunc0716.fithire.dto.auth.request.VerifyEmailRequest;
 import com.haunc0716.fithire.dto.auth.response.AccessTokenResponse;
 import com.haunc0716.fithire.dto.auth.response.AuthResponse;
+import com.haunc0716.fithire.dto.auth.response.ForgotPasswordResponse;
 import com.haunc0716.fithire.exception.UnauthorizedException;
 import com.haunc0716.fithire.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -108,9 +109,8 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     @Operation(summary = "Gửi yêu cầu đặt lại mật khẩu")
-    public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        authService.forgotPassword(request.email());
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<ForgotPasswordResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        return ResponseEntity.ok(authService.forgotPassword(request.email()));
     }
 
     @PostMapping("/reset-password")
