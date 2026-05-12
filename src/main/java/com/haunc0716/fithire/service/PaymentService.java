@@ -41,6 +41,7 @@ public class PaymentService {
     private long pendingTimeoutMinutes;
 
     private final PaymentRepository paymentRepository;
+    private final PayOSService payOSService;
 
     @Transactional
     public PaymentResponse markSuccessByOwner(Long userId, Long paymentId) {
@@ -85,15 +86,46 @@ public class PaymentService {
     @Transactional
     public PaymentResponse cancelPendingByOrderCodeForOwner(Long userId, Long orderCode) {
         Payment payment = paymentRepository.findByOrderCodeAndUser_Id(orderCode, userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found for orderCode: " + orderCode));
+                .orElseThrow(
+                        () -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found for orderCode: " + orderCode));
         markCancelled(payment);
         return SubscriptionMapper.toPaymentResponse(payment);
     }
 
     @Transactional
+    public PaymentResponse getPaymentByIdForOwner(Long userId, Long paymentId) {
+        Payment payment = paymentRepository.findByIdAndUser_Id(paymentId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found."));
+
+        if (payment.getStatus() == PaymentStatus.PENDING && payment.getOrderCode() != null) {
+            syncWithPayOS(payment);
+        }
+
+        return SubscriptionMapper.toPaymentResponse(payment);
+    }
+
+    private void syncWithPayOS(Payment payment) {
+        try {
+            vn.payos.type.PaymentLinkData data = payOSService.getPayOS()
+                    .getPaymentLinkInformation(payment.getOrderCode());
+            if ("PAID".equalsIgnoreCase(data.getStatus())) {
+                activateSubscriptionForSuccess(payment, data.getId());
+                paymentRepository.save(payment);
+            } else if ("CANCELLED".equalsIgnoreCase(data.getStatus()) || "EXPIRED".equalsIgnoreCase(data.getStatus())) {
+                markCancelled(payment);
+                paymentRepository.save(payment);
+            }
+        } catch (Exception e) {
+            // Log error but don't fail the request
+            System.err.println("Failed to sync with PayOS for order " + payment.getOrderCode() + ": " + e.getMessage());
+        }
+    }
+
+    @Transactional
     public void handlePayosWebhook(WebhookData data) {
         Payment payment = paymentRepository.findByOrderCode(data.getOrderCode())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found for orderCode: " + data.getOrderCode()));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
+                        "Payment not found for orderCode: " + data.getOrderCode()));
 
         if (payment.getStatus() != PaymentStatus.PENDING) {
             return; // Already processed
@@ -111,26 +143,43 @@ public class PaymentService {
     @Transactional
     public void autoCancelExpiredPendingPayments() {
         Instant cutoffTime = Instant.now().minusSeconds(pendingTimeoutMinutes * 60);
-        List<Payment> expiredPendingPayments = paymentRepository.findAllByStatusAndCreatedAtBefore(PaymentStatus.PENDING, cutoffTime);
+        List<Payment> expiredPendingPayments = paymentRepository
+                .findAllByStatusAndCreatedAtBefore(PaymentStatus.PENDING, cutoffTime);
         expiredPendingPayments.forEach(this::markCancelled);
+    }
+
+    @Scheduled(fixedDelay = 10000) // Every 10 seconds
+    @Transactional
+    public void autoSyncPendingPaymentsWithPayOS() {
+        List<Payment> pendingPayments = paymentRepository.findAllByStatusAndCreatedAtBefore(
+                PaymentStatus.PENDING,
+                Instant.now().minusSeconds(5) // Only sync if created more than 5s ago to avoid race conditions
+        );
+
+        for (Payment payment : pendingPayments) {
+            if (payment.getOrderCode() != null) {
+                syncWithPayOS(payment);
+            }
+        }
     }
 
     @Transactional
     public PaymentResponse reportPayment(Long userId, Long paymentId) {
         Payment payment = paymentRepository.findByIdAndUser_Id(paymentId, userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found."));
-        
+
         if (payment.getStatus() != PaymentStatus.PENDING) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Only PENDING payment can be reported.");
         }
-        
-        // We could add a new status like PENDING_REPORTED, but for now just log or mark somehow.
-        // The user wants a way for Admin to confirm. Admin already has access to all PENDING payments.
+
+        // We could add a new status like PENDING_REPORTED, but for now just log or mark
+        // somehow.
+        // The user wants a way for Admin to confirm. Admin already has access to all
+        // PENDING payments.
         // Maybe we just add a "reported" flag to Payment entity if needed.
         // For now, let's just keep it as is, or maybe update a description.
         return SubscriptionMapper.toPaymentResponse(payment);
     }
-
 
     @Transactional(readOnly = true)
     public PagedResponse<PaymentResponse> getMyPaymentHistory(
@@ -141,8 +190,7 @@ public class PaymentService {
             int page,
             int size,
             String sortBy,
-            String sortDirection
-    ) {
+            String sortDirection) {
         Sort.Direction direction = parseSortDirection(sortDirection);
         String normalizedSortBy = normalizeSortBy(sortBy);
         Pageable pageable = buildPageable(page, size, normalizedSortBy, direction);
@@ -154,6 +202,28 @@ public class PaymentService {
     }
 
     @Transactional(readOnly = true)
+    public com.haunc0716.fithire.dto.subscription.response.PaymentSummaryResponse getPaymentSummaryForUser(
+            Long userId) {
+        List<Payment> allPayments = paymentRepository.findAllByUser_IdOrderByCreatedAtDesc(userId);
+
+        long totalTransactions = allPayments.size();
+        long successCount = allPayments.stream().filter(p -> p.getStatus() == PaymentStatus.SUCCESS).count();
+        long pendingCount = allPayments.stream().filter(p -> p.getStatus() == PaymentStatus.PENDING).count();
+        long cancelledCount = allPayments.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.CANCELLED || p.getStatus() == PaymentStatus.FAILED).count();
+        long totalAmount = allPayments.stream().filter(p -> p.getStatus() == PaymentStatus.SUCCESS)
+                .mapToLong(Payment::getAmount).sum();
+
+        return com.haunc0716.fithire.dto.subscription.response.PaymentSummaryResponse.builder()
+                .totalTransactions(totalTransactions)
+                .successCount(successCount)
+                .pendingCount(pendingCount)
+                .cancelledCount(cancelledCount)
+                .totalAmount(totalAmount)
+                .build();
+    }
+
+    @Transactional(readOnly = true)
     public PagedResponse<PaymentResponse> getAdminPaymentHistory(
             PaymentStatus status,
             LocalDate fromDate,
@@ -161,8 +231,7 @@ public class PaymentService {
             int page,
             int size,
             String sortBy,
-            String sortDirection
-    ) {
+            String sortDirection) {
         Sort.Direction direction = parseSortDirection(sortDirection);
         String normalizedSortBy = normalizeSortBy(sortBy);
         Pageable pageable = buildPageable(page, size, normalizedSortBy, direction);
@@ -197,7 +266,6 @@ public class PaymentService {
             payment.setProviderTransactionId("TEST-" + UUID.randomUUID());
         }
 
-
         UserSubscription userSubscription = payment.getUserSubscription();
         Subscription subscription = userSubscription.getSubscription();
 
@@ -209,7 +277,8 @@ public class PaymentService {
         if (subscription.getDurationDays() == null) {
             userSubscription.setEndDate(null);
         } else {
-            userSubscription.setEndDate(userSubscription.getStartDate().plusSeconds(subscription.getDurationDays() * 86400L));
+            userSubscription
+                    .setEndDate(userSubscription.getStartDate().plusSeconds(subscription.getDurationDays() * 86400L));
         }
     }
 
@@ -245,8 +314,7 @@ public class PaymentService {
             Long userId,
             PaymentStatus status,
             LocalDate fromDate,
-            LocalDate toDate
-    ) {
+            LocalDate toDate) {
         if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "fromDate must be before or equal to toDate.");
         }
@@ -289,8 +357,7 @@ public class PaymentService {
         if (!ALLOWED_SORT_FIELDS.contains(normalizedSortBy)) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
-                    "sortBy is not supported. Allowed fields: " + String.join(", ", ALLOWED_SORT_FIELDS) + "."
-            );
+                    "sortBy is not supported. Allowed fields: " + String.join(", ", ALLOWED_SORT_FIELDS) + ".");
         }
         return normalizedSortBy;
     }

@@ -59,9 +59,21 @@ public class PaymentController {
         ));
     }
 
+    @GetMapping("/me/summary")
+    @Operation(
+            summary = "Lấy thống kê tổng quan thanh toán của tôi",
+            description = "Trả về tổng số giao dịch, thành công, chờ xử lý, đã hủy và tổng tiền."
+    )
+    public ResponseEntity<com.haunc0716.fithire.dto.subscription.response.PaymentSummaryResponse> getMyPaymentSummary(
+            @AuthenticationPrincipal AuthUserPrincipal principal
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthorized.");
+        }
+        return ResponseEntity.ok(paymentService.getPaymentSummaryForUser(principal.userId()));
+    }
+
     @PostMapping("/{paymentId}/report")
-
-
     @Operation(
             summary = "Báo cáo vấn đề thanh toán",
             description = "Dùng khi đã thanh toán thành công nhưng hệ thống chưa cập nhật."
@@ -74,6 +86,21 @@ public class PaymentController {
             throw new UnauthorizedException("Unauthorized.");
         }
         return ResponseEntity.ok(paymentService.reportPayment(principal.userId(), paymentId));
+    }
+
+    @GetMapping("/{paymentId}")
+    @Operation(
+            summary = "Lấy thông tin thanh toán theo ID",
+            description = "Dùng để kiểm tra trạng thái thanh toán."
+    )
+    public ResponseEntity<PaymentResponse> getPaymentById(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable Long paymentId
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthorized.");
+        }
+        return ResponseEntity.ok(paymentService.getPaymentByIdForOwner(principal.userId(), paymentId));
     }
 
     @PostMapping("/{paymentId}/cancel")

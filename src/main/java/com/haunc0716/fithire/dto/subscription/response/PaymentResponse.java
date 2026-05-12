@@ -15,7 +15,14 @@ public record PaymentResponse(
         Instant paidAt,
         Instant createdAt,
         Long orderCode,
-        String checkoutUrl
+        String checkoutUrl,
+        String qrUrl,
+        String bankName,
+        String accountName,
+        String accountNumber,
+        String transferContent,
+        String planName,
+        String planCode
 ) {
 
 }

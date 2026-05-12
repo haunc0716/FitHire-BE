@@ -98,7 +98,14 @@ public final class SubscriptionMapper {
                 entity.getPaidAt(),
                 entity.getCreatedAt(),
                 entity.getOrderCode(),
-                entity.getCheckoutUrl()
+                entity.getCheckoutUrl(),
+                entity.getQrUrl(),
+                entity.getBankName(),
+                entity.getAccountName(),
+                entity.getAccountNumber(),
+                entity.getTransferContent(),
+                entity.getUserSubscription().getSubscription().getName(),
+                entity.getUserSubscription().getSubscription().getCode()
         );
     }
 

@@ -139,6 +139,7 @@ public class SubscriptionService {
 
     @Transactional
     public CheckoutResponse checkout(Long userId, CheckoutRequest request) {
+        cancelExistingPendingCheckouts(userId);
         User user = userService.getActiveUserOrThrow(userId);
         Subscription subscription = subscriptionRepository.findByCodeIgnoreCase(request.subscriptionCode())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subscription not found."));
@@ -213,10 +214,14 @@ public class SubscriptionService {
                 
                 CreatePaymentLinkResponse data = payOSService.getPayOS().paymentRequests().create(paymentData);
 
-                
                 payment.setOrderCode(orderCode);
                 payment.setCheckoutUrl(data.getCheckoutUrl());
                 payment.setProviderTransactionId(data.getPaymentLinkId());
+                payment.setQrUrl(data.getQrCode());
+                payment.setAccountNumber(data.getAccountNumber());
+                payment.setAccountName(data.getAccountName());
+                payment.setBankName("MB Bank"); // PayOS usually uses MB Bank, or we can resolve from BIN if needed
+                payment.setTransferContent(description);
                 payment = paymentRepository.save(payment);
             } catch (Exception e) {
                 throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to create PayOS payment link: " + e.getMessage());
@@ -357,5 +362,18 @@ public class SubscriptionService {
             item.getUserSubscription().getId();
             item.getUser().getId();
         });
+    }
+
+    private void cancelExistingPendingCheckouts(Long userId) {
+        List<Payment> pendingPayments = paymentRepository.findAllByUser_IdAndStatus(userId, PaymentStatus.PENDING);
+        for (Payment payment : pendingPayments) {
+            payment.setStatus(PaymentStatus.CANCELLED);
+            UserSubscription userSub = payment.getUserSubscription();
+            if (userSub != null && userSub.getStatus() == UserSubscriptionStatus.PENDING) {
+                userSub.setStatus(UserSubscriptionStatus.CANCELLED);
+                userSubscriptionRepository.save(userSub);
+            }
+            paymentRepository.save(payment);
+        }
     }
 }
