@@ -96,9 +96,12 @@ public final class SubscriptionMapper {
                 entity.getProviderTransactionId(),
                 entity.getStatus(),
                 entity.getPaidAt(),
-                entity.getCreatedAt()
+                entity.getCreatedAt(),
+                entity.getOrderCode(),
+                entity.getCheckoutUrl()
         );
     }
+
 
     private static String resolveDisplayLimit(Integer usageLimit, ResetPeriod resetPeriod, boolean unlimited) {
         if (unlimited) {

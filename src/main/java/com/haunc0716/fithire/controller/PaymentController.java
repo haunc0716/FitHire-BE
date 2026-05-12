@@ -14,7 +14,10 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -55,4 +58,52 @@ public class PaymentController {
                 sortDirection
         ));
     }
+
+    @PostMapping("/{paymentId}/report")
+
+
+    @Operation(
+            summary = "Báo cáo vấn đề thanh toán",
+            description = "Dùng khi đã thanh toán thành công nhưng hệ thống chưa cập nhật."
+    )
+    public ResponseEntity<PaymentResponse> reportPayment(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable Long paymentId
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthorized.");
+        }
+        return ResponseEntity.ok(paymentService.reportPayment(principal.userId(), paymentId));
+    }
+
+    @PostMapping("/{paymentId}/cancel")
+    @Operation(
+            summary = "Hủy giao dịch đang chờ theo paymentId",
+            description = "Dùng khi người dùng bấm hủy/thoát luồng thanh toán."
+    )
+    public ResponseEntity<PaymentResponse> cancelPendingPayment(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable Long paymentId
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthorized.");
+        }
+        return ResponseEntity.ok(paymentService.cancelPendingByOwner(principal.userId(), paymentId));
+    }
+
+    @PostMapping("/cancel/by-order-code")
+    @Operation(
+            summary = "Hủy giao dịch đang chờ theo orderCode",
+            description = "Dùng cho callback cancel-url từ PayOS khi chỉ có orderCode."
+    )
+    public ResponseEntity<PaymentResponse> cancelPendingPaymentByOrderCode(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam Long orderCode
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthorized.");
+        }
+        return ResponseEntity.ok(paymentService.cancelPendingByOrderCodeForOwner(principal.userId(), orderCode));
+    }
 }
+

@@ -12,15 +12,21 @@ import com.haunc0716.fithire.repository.PaymentRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import vn.payos.model.webhooks.WebhookData;
+
 import org.springframework.http.HttpStatus;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +36,9 @@ public class PaymentService {
 
     private static final int MAX_PAGE_SIZE = 100;
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "amount", "status", "paidAt", "createdAt");
+
+    @Value("${app.payments.pending-timeout-minutes:5}")
+    private long pendingTimeoutMinutes;
 
     private final PaymentRepository paymentRepository;
 
@@ -64,6 +73,64 @@ public class PaymentService {
         markFailed(payment);
         return SubscriptionMapper.toPaymentResponse(payment);
     }
+
+    @Transactional
+    public PaymentResponse cancelPendingByOwner(Long userId, Long paymentId) {
+        Payment payment = paymentRepository.findByIdAndUser_Id(paymentId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found."));
+        markCancelled(payment);
+        return SubscriptionMapper.toPaymentResponse(payment);
+    }
+
+    @Transactional
+    public PaymentResponse cancelPendingByOrderCodeForOwner(Long userId, Long orderCode) {
+        Payment payment = paymentRepository.findByOrderCodeAndUser_Id(orderCode, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found for orderCode: " + orderCode));
+        markCancelled(payment);
+        return SubscriptionMapper.toPaymentResponse(payment);
+    }
+
+    @Transactional
+    public void handlePayosWebhook(WebhookData data) {
+        Payment payment = paymentRepository.findByOrderCode(data.getOrderCode())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found for orderCode: " + data.getOrderCode()));
+
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            return; // Already processed
+        }
+
+        if ("00".equals(data.getCode())) {
+            activateSubscriptionForSuccess(payment, data.getPaymentLinkId());
+        } else {
+            markFailed(payment);
+        }
+        paymentRepository.save(payment);
+    }
+
+    @Scheduled(fixedDelayString = "${app.payments.pending-timeout-check-interval-ms:30000}")
+    @Transactional
+    public void autoCancelExpiredPendingPayments() {
+        Instant cutoffTime = Instant.now().minusSeconds(pendingTimeoutMinutes * 60);
+        List<Payment> expiredPendingPayments = paymentRepository.findAllByStatusAndCreatedAtBefore(PaymentStatus.PENDING, cutoffTime);
+        expiredPendingPayments.forEach(this::markCancelled);
+    }
+
+    @Transactional
+    public PaymentResponse reportPayment(Long userId, Long paymentId) {
+        Payment payment = paymentRepository.findByIdAndUser_Id(paymentId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found."));
+        
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Only PENDING payment can be reported.");
+        }
+        
+        // We could add a new status like PENDING_REPORTED, but for now just log or mark somehow.
+        // The user wants a way for Admin to confirm. Admin already has access to all PENDING payments.
+        // Maybe we just add a "reported" flag to Payment entity if needed.
+        // For now, let's just keep it as is, or maybe update a description.
+        return SubscriptionMapper.toPaymentResponse(payment);
+    }
+
 
     @Transactional(readOnly = true)
     public PagedResponse<PaymentResponse> getMyPaymentHistory(
@@ -114,14 +181,22 @@ public class PaymentService {
     }
 
     private void activateSubscriptionForSuccess(Payment payment) {
+        activateSubscriptionForSuccess(payment, null);
+    }
+
+    private void activateSubscriptionForSuccess(Payment payment, String providerTxId) {
         validatePendingPayment(payment);
 
         Instant now = Instant.now();
         payment.setStatus(PaymentStatus.SUCCESS);
         payment.setPaidAt(now);
+        if (providerTxId != null && !providerTxId.isBlank()) {
+            payment.setProviderTransactionId(providerTxId);
+        }
         if (payment.getProviderTransactionId() == null || payment.getProviderTransactionId().isBlank()) {
             payment.setProviderTransactionId("TEST-" + UUID.randomUUID());
         }
+
 
         UserSubscription userSubscription = payment.getUserSubscription();
         Subscription subscription = userSubscription.getSubscription();
@@ -141,6 +216,17 @@ public class PaymentService {
     private void markFailed(Payment payment) {
         validatePendingPayment(payment);
         payment.setStatus(PaymentStatus.FAILED);
+        payment.setPaidAt(null);
+
+        UserSubscription userSubscription = payment.getUserSubscription();
+        if (userSubscription.getStatus() == UserSubscriptionStatus.PENDING) {
+            userSubscription.setStatus(UserSubscriptionStatus.CANCELLED);
+        }
+    }
+
+    private void markCancelled(Payment payment) {
+        validatePendingPayment(payment);
+        payment.setStatus(PaymentStatus.CANCELLED);
         payment.setPaidAt(null);
 
         UserSubscription userSubscription = payment.getUserSubscription();

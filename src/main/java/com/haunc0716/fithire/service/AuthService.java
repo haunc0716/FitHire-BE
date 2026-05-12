@@ -44,13 +44,14 @@ public class AuthService {
         UserService.GoogleLoginResult loginResult = userService.handleGoogleLogin(googleUserInfo);
         User user = loginResult.user();
 
-        if (loginResult.generatedPassword() != null) {
+        if (loginResult.isNewUser() && loginResult.generatedPassword() != null) {
             authMailService.sendGoogleInitialPassword(user, loginResult.generatedPassword());
         }
 
         userSubscriptionProvisioningService.ensureDefaultFreeSubscription(user);
         return startSession(user, response);
     }
+
     @Transactional
     public AuthResponse register(String email, String password, String fullName, HttpServletResponse response) {
         UserService.RegistrationResult registrationResult = userService.registerWithEmailPassword(email, password, fullName);

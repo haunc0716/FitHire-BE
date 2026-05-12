@@ -59,6 +59,13 @@ public class Payment {
     @Column(name = "provider_transaction_id", length = 120)
     private String providerTransactionId;
 
+    @Column(name = "order_code")
+    private Long orderCode;
+
+    @Column(name = "checkout_url", length = 500)
+    private String checkoutUrl;
+
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private PaymentStatus status;

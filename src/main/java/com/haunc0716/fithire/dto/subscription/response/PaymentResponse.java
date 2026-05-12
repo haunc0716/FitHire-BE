@@ -13,7 +13,10 @@ public record PaymentResponse(
         String providerTransactionId,
         PaymentStatus status,
         Instant paidAt,
-        Instant createdAt
+        Instant createdAt,
+        Long orderCode,
+        String checkoutUrl
 ) {
+
 }
 

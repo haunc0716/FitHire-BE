@@ -5,6 +5,7 @@ public enum PaymentProvider {
     TEST,
     VNPAY,
     MOMO,
-    STRIPE
+    STRIPE,
+    PAYOS
 }
 
