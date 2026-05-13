@@ -106,18 +106,59 @@ public class PaymentService {
 
     private void syncWithPayOS(Payment payment) {
         try {
-            vn.payos.type.PaymentLinkData data = payOSService.getPayOS()
-                    .getPaymentLinkInformation(payment.getOrderCode());
-            if ("PAID".equalsIgnoreCase(data.getStatus())) {
+            vn.payos.model.v2.paymentRequests.PaymentLink data = payOSService.getPayOS()
+                    .paymentRequests()
+                    .get(payment.getOrderCode());
+
+            vn.payos.model.v2.paymentRequests.PaymentLinkStatus status = data.getStatus();
+            if (status == null) {
+                return;
+            }
+
+            if (status == vn.payos.model.v2.paymentRequests.PaymentLinkStatus.PAID) {
                 activateSubscriptionForSuccess(payment, data.getId());
                 paymentRepository.save(payment);
-            } else if ("CANCELLED".equalsIgnoreCase(data.getStatus()) || "EXPIRED".equalsIgnoreCase(data.getStatus())) {
+            } else if (status == vn.payos.model.v2.paymentRequests.PaymentLinkStatus.CANCELLED
+                    || status == vn.payos.model.v2.paymentRequests.PaymentLinkStatus.EXPIRED) {
                 markCancelled(payment);
                 paymentRepository.save(payment);
             }
         } catch (Exception e) {
-            // Log error but don't fail the request
             System.err.println("Failed to sync with PayOS for order " + payment.getOrderCode() + ": " + e.getMessage());
+        }
+    }
+
+    private void tryCancelPayOSPayment(Payment payment) {
+        if (payment.getOrderCode() == null) {
+            return;
+        }
+
+        try {
+            payOSService.getPayOS().paymentRequests().cancel(payment.getOrderCode(), "payment expired");
+        } catch (Exception e) {
+            System.err.println("Failed to cancel PayOS order " + payment.getOrderCode() + ": " + e.getMessage());
+        }
+    }
+
+    private void syncPendingPaymentsForUser(Long userId) {
+        List<Payment> pendingPayments = paymentRepository.findAllByUser_IdAndStatus(userId, PaymentStatus.PENDING);
+        for (Payment payment : pendingPayments) {
+            if (payment.getOrderCode() != null) {
+                syncWithPayOS(payment);
+            }
+        }
+    }
+
+    private void syncAllPendingPayments() {
+        List<Payment> pendingPayments = paymentRepository.findAllByStatusAndCreatedAtBefore(
+                PaymentStatus.PENDING,
+                Instant.now().minusSeconds(5)
+        );
+
+        for (Payment payment : pendingPayments) {
+            if (payment.getOrderCode() != null) {
+                syncWithPayOS(payment);
+            }
         }
     }
 
@@ -145,7 +186,11 @@ public class PaymentService {
         Instant cutoffTime = Instant.now().minusSeconds(pendingTimeoutMinutes * 60);
         List<Payment> expiredPendingPayments = paymentRepository
                 .findAllByStatusAndCreatedAtBefore(PaymentStatus.PENDING, cutoffTime);
-        expiredPendingPayments.forEach(this::markCancelled);
+        for (Payment payment : expiredPendingPayments) {
+            markCancelled(payment);
+            tryCancelPayOSPayment(payment);
+            paymentRepository.save(payment);
+        }
     }
 
     @Scheduled(fixedDelay = 10000) // Every 10 seconds
@@ -191,6 +236,8 @@ public class PaymentService {
             int size,
             String sortBy,
             String sortDirection) {
+        syncPendingPaymentsForUser(userId);
+
         Sort.Direction direction = parseSortDirection(sortDirection);
         String normalizedSortBy = normalizeSortBy(sortBy);
         Pageable pageable = buildPageable(page, size, normalizedSortBy, direction);
@@ -204,6 +251,8 @@ public class PaymentService {
     @Transactional(readOnly = true)
     public com.haunc0716.fithire.dto.subscription.response.PaymentSummaryResponse getPaymentSummaryForUser(
             Long userId) {
+        syncPendingPaymentsForUser(userId);
+
         List<Payment> allPayments = paymentRepository.findAllByUser_IdOrderByCreatedAtDesc(userId);
 
         long totalTransactions = allPayments.size();
@@ -232,6 +281,8 @@ public class PaymentService {
             int size,
             String sortBy,
             String sortDirection) {
+        syncAllPendingPayments();
+
         Sort.Direction direction = parseSortDirection(sortDirection);
         String normalizedSortBy = normalizeSortBy(sortBy);
         Pageable pageable = buildPageable(page, size, normalizedSortBy, direction);
@@ -244,6 +295,8 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public PaymentResponse getPaymentDetailForAdmin(Long paymentId) {
+        syncAllPendingPayments();
+
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found."));
         return SubscriptionMapper.toPaymentResponse(payment);

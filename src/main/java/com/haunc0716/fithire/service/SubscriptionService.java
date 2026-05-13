@@ -139,7 +139,6 @@ public class SubscriptionService {
 
     @Transactional
     public CheckoutResponse checkout(Long userId, CheckoutRequest request) {
-        cancelExistingPendingCheckouts(userId);
         User user = userService.getActiveUserOrThrow(userId);
         Subscription subscription = subscriptionRepository.findByCodeIgnoreCase(request.subscriptionCode())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Subscription not found."));
@@ -233,8 +232,13 @@ public class SubscriptionService {
         }
 
         return new CheckoutResponse(
-                SubscriptionMapper.toUserSubscriptionResponse(userSubscription),
-                SubscriptionMapper.toPaymentResponse(payment)
+                payment.getId(),
+                userSubscription.getId(),
+                payment.getOrderCode(),
+                payment.getCheckoutUrl(),
+                payment.getStatus(),
+                payment.getAmount(),
+                payment.getCreatedAt()
         );
 
     }
