@@ -16,6 +16,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
     
     Optional<Payment> findByOrderCodeAndUser_Id(Long orderCode, Long userId);
 
+    Optional<Payment> findTopByUser_IdAndStatusOrderByCreatedAtDesc(Long userId, PaymentStatus status);
+
     List<Payment> findAllByUser_IdOrderByCreatedAtDesc(Long userId);
     
     List<Payment> findAllByUser_IdAndStatus(Long userId, PaymentStatus status);

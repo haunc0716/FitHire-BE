@@ -161,6 +161,17 @@ public class SubscriptionService {
 
         Instant now = Instant.now();
         boolean autoRenew = Boolean.TRUE.equals(request.autoRenew()) && subscription.getBillingType() == BillingType.RECURRING;
+
+        if (subscription.getBillingType() != BillingType.FREE) {
+            paymentRepository.findTopByUser_IdAndStatusOrderByCreatedAtDesc(userId, PaymentStatus.PENDING)
+                    .ifPresent(existingPayment -> {
+                        throw new ApiException(
+                                HttpStatus.CONFLICT,
+                                "Bạn đang có một đơn thanh toán chờ xử lý. Vui lòng quay lại thanh toán đơn cũ."
+                        );
+                    });
+        }
+
         UserSubscription userSubscription = UserSubscription.builder()
                 .user(user)
                 .subscription(subscription)
