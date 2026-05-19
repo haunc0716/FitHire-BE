@@ -4,12 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.haunc0716.fithire.dto.cvscoring.*;
 import com.haunc0716.fithire.entity.*;
 import com.haunc0716.fithire.enums.*;
+import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.repository.*;
 import com.haunc0716.fithire.service.*;
-import com.haunc0716.fithire.util.*;
+import com.haunc0716.fithire.util.FileValidatorUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import org.springframework.data.domain.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -20,11 +22,13 @@ import java.util.*;
 public class CvScoringServiceImpl
         implements CvScoringService {
 
+    private static final int MAX_CV_CHARS = 20000;
+
     private final CvTextExtractorService
             cvTextExtractorService;
 
-    private final CvScoringAiService
-            cvScoringAiService;
+    private final CvAiClient
+            cvAiClient;
 
     private final CvScoringSessionRepository
             sessionRepository;
@@ -38,17 +42,23 @@ public class CvScoringServiceImpl
     private final ObjectMapper
             objectMapper;
 
+    private final UserService
+            userService;
+
     @Override
     @SneakyThrows
     public CvScoringResponse scoreCv(
+            Long userId,
             MultipartFile file
     ) {
 
         FileValidatorUtil.validate(file);
 
         User user =
-                CurrentUserUtil
-                        .getCurrentUser();
+                userService
+                        .getActiveUserOrThrow(
+                                userId
+                        );
 
         // 1. Extract CV text
 
@@ -76,11 +86,11 @@ public class CvScoringServiceImpl
         );
 
         session.setAiProvider(
-                "GEMINI"
+                cvAiClient.provider()
         );
 
         session.setAiModel(
-                "gemini-2.0-flash"
+                cvAiClient.model()
         );
 
         session.setStatus(
@@ -93,27 +103,17 @@ public class CvScoringServiceImpl
 
             // 3. Call AI
 
-            String rawResponse =
-                    cvScoringAiService
-                            .scoreCv(
-                                    extractedText
-                            );
-
-            // 4. Extract AI text
-
-            String aiText =
-                    GeminiResponseParser
-                            .extractText(
-                                    rawResponse
-                            );
-
-            // 5. Clean JSON
-
+            String scoringPrompt =
+                    buildScoringPrompt(
+                            truncateCvText(extractedText)
+                    );
             String cleanJson =
-                    JsonCleanerUtil
-                            .clean(aiText);
-
-            // 6. Parse JSON
+                    cvAiClient.generateJson(
+                            scoringPrompt,
+                            AiUseCase.CV_SCORING,
+                            userId,
+                            session.getId().toString()
+                    );
 
             CvScoringAiResult aiResult =
                     objectMapper.readValue(
@@ -189,19 +189,69 @@ public class CvScoringServiceImpl
         }
     }
 
+    private String truncateCvText(
+            String cvText
+    ) {
+
+        if (cvText == null ||
+                cvText.length() <= MAX_CV_CHARS) {
+            return cvText == null ? "" : cvText;
+        }
+
+        return cvText.substring(
+                0,
+                MAX_CV_CHARS
+        );
+    }
+
+    private String buildScoringPrompt(
+            String cvText
+    ) {
+
+        return """
+                You are an expert ATS evaluator and HR recruiter.
+
+                Evaluate this CV carefully.
+
+                Score each category from 0 to 100.
+
+                Return ONLY valid JSON.
+
+                {
+                  "overallScore": 0,
+                  "details": [
+                    {
+                      "criteriaKey": "",
+                      "criteriaName": "",
+                      "score": 0,
+                      "feedback": "",
+                      "suggestion": ""
+                    }
+                  ],
+                  "strengths": [],
+                  "weaknesses": [],
+                  "improvements": []
+                }
+
+                CV CONTENT:
+                """ + cvText;
+    }
+
     @Override
     public Page<CvScoringHistoryItemResponse>
     getHistory(
+            Long userId,
             Pageable pageable
     ) {
 
-        User user =
-                CurrentUserUtil
-                        .getCurrentUser();
+        userService
+                .getActiveUserOrThrow(
+                        userId
+                );
 
         return sessionRepository
                 .findByUserIdOrderByCreatedAtDesc(
-                        user.getId(),
+                        userId,
                         pageable
                 )
                 .map(session ->
@@ -229,18 +279,32 @@ public class CvScoringServiceImpl
 
     @Override
     public CvScoringResponse getDetail(
+            Long userId,
             UUID sessionId
     ) {
+
+        userService
+                .getActiveUserOrThrow(
+                        userId
+                );
 
         CvScoringSession session =
                 sessionRepository
                         .findById(sessionId)
                         .orElseThrow(
                                 () ->
-                                        new RuntimeException(
+                                        new ApiException(
+                                                HttpStatus.NOT_FOUND,
                                                 "Session not found"
                                         )
                         );
+
+        if (!session.getUser().getId().equals(userId)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "You are not allowed to access this session."
+            );
+        }
 
         List<CvScoringDetailResponse>
                 details =
@@ -313,6 +377,10 @@ public class CvScoringServiceImpl
         List<CvScoringDetailResponse>
                 responses =
                 new ArrayList<>();
+
+        if (aiResult.getDetails() == null) {
+            return responses;
+        }
 
         for (CvScoringAiDetail aiDetail
                 : aiResult.getDetails()) {

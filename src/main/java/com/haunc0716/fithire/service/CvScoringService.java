@@ -9,15 +9,18 @@ import java.util.UUID;
 public interface CvScoringService {
 
     CvScoringResponse scoreCv(
+            Long userId,
             MultipartFile file
     );
 
     Page<CvScoringHistoryItemResponse>
     getHistory(
+            Long userId,
             Pageable pageable
     );
 
     CvScoringResponse getDetail(
+            Long userId,
             UUID sessionId
     );
 }

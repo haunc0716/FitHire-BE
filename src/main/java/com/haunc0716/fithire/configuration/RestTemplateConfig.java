@@ -1,8 +1,9 @@
 package com.haunc0716.fithire.configuration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
 @Configuration
@@ -14,7 +15,34 @@ public class RestTemplateConfig {
     }
 
     @Bean
-    public ObjectMapper objectMapper() {
-        return new ObjectMapper();
+    @Qualifier("geminiRestTemplate")
+    public RestTemplate geminiRestTemplate(
+            CvGeminiProperties cvGeminiProperties
+    ) {
+        return buildTimeoutRestTemplate(
+                cvGeminiProperties.getTimeoutMs()
+        );
+    }
+
+    @Bean
+    @Qualifier("openAiRestTemplate")
+    public RestTemplate openAiRestTemplate(
+            InterviewOpenAiProperties interviewOpenAiProperties
+    ) {
+        return buildTimeoutRestTemplate(
+                interviewOpenAiProperties.getTimeoutMs()
+        );
+    }
+
+    private RestTemplate buildTimeoutRestTemplate(
+            int timeoutMs
+    ) {
+        SimpleClientHttpRequestFactory requestFactory =
+                new SimpleClientHttpRequestFactory();
+
+        requestFactory.setConnectTimeout(timeoutMs);
+        requestFactory.setReadTimeout(timeoutMs);
+
+        return new RestTemplate(requestFactory);
     }
 }

@@ -1,10 +1,12 @@
 package com.haunc0716.fithire.controller;
 
+import com.haunc0716.fithire.configuration.AuthUserPrincipal;
 import com.haunc0716.fithire.dto.cvscoring.*;
 import com.haunc0716.fithire.service.CvScoringService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
 import org.springframework.http.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -24,13 +26,18 @@ public class CvScoringController {
     )
     public ResponseEntity<CvScoringResponse>
     scoreCv(
+            @AuthenticationPrincipal
+            AuthUserPrincipal principal,
             @RequestParam("file")
             MultipartFile file
     ) {
 
         return ResponseEntity.ok(
                 cvScoringService
-                        .scoreCv(file)
+                        .scoreCv(
+                                principal.userId(),
+                                file
+                        )
         );
     }
 
@@ -38,24 +45,34 @@ public class CvScoringController {
     public ResponseEntity<
             Page<CvScoringHistoryItemResponse>
             > getHistory(
+            @AuthenticationPrincipal
+            AuthUserPrincipal principal,
             Pageable pageable
     ) {
 
         return ResponseEntity.ok(
                 cvScoringService
-                        .getHistory(pageable)
+                        .getHistory(
+                                principal.userId(),
+                                pageable
+                        )
         );
     }
 
     @GetMapping("/{sessionId}")
     public ResponseEntity<CvScoringResponse>
     getDetail(
+            @AuthenticationPrincipal
+            AuthUserPrincipal principal,
             @PathVariable UUID sessionId
     ) {
 
         return ResponseEntity.ok(
                 cvScoringService
-                        .getDetail(sessionId)
+                        .getDetail(
+                                principal.userId(),
+                                sessionId
+                        )
         );
     }
 }

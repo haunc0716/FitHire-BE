@@ -1,0 +1,431 @@
+package com.haunc0716.fithire.service.impl;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.haunc0716.fithire.configuration.InterviewAiProperties;
+import com.haunc0716.fithire.configuration.InterviewOpenAiProperties;
+import com.haunc0716.fithire.enums.AiRequestStatus;
+import com.haunc0716.fithire.enums.AiUseCase;
+import com.haunc0716.fithire.service.AiUsageLogService;
+import com.haunc0716.fithire.service.InterviewAiClient;
+import com.haunc0716.fithire.util.JsonCleanerUtil;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestTemplate;
+
+@Service
+@RequiredArgsConstructor
+public class OpenAiInterviewClient implements InterviewAiClient {
+
+    @Qualifier("openAiRestTemplate")
+    private final RestTemplate openAiRestTemplate;
+    private final ObjectMapper objectMapper;
+    private final InterviewAiProperties interviewAiProperties;
+    private final InterviewOpenAiProperties interviewOpenAiProperties;
+    private final AiUsageLogService aiUsageLogService;
+    private final AtomicLong nextAllowedRequestAtMs = new AtomicLong(0);
+
+    @Override
+    public String generateJson(
+            String prompt,
+            AiUseCase useCase,
+            Long userId,
+            String referenceId
+    ) {
+
+        validateProvider();
+
+        if (prompt == null || prompt.isBlank()) {
+            throw new RuntimeException("Prompt is empty");
+        }
+
+        if (interviewOpenAiProperties.getApiKey() == null ||
+                interviewOpenAiProperties.getApiKey().isBlank()) {
+            throw new RuntimeException("OpenAI API key is missing");
+        }
+
+        enforceRateLimit();
+
+        Map<String, Object> payload =
+                Map.of(
+                        "model",
+                        interviewOpenAiProperties.getModel(),
+                        "messages",
+                        List.of(
+                                Map.of(
+                                        "role",
+                                        "system",
+                                        "content",
+                                        "You are a strict JSON generator. Return valid JSON only."
+                                ),
+                                Map.of(
+                                        "role",
+                                        "user",
+                                        "content",
+                                        prompt
+                                )
+                        ),
+                        "temperature",
+                        interviewOpenAiProperties.getTemperature(),
+                        "max_tokens",
+                        interviewOpenAiProperties.getMaxTokens()
+                );
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(interviewOpenAiProperties.getApiKey());
+
+        HttpEntity<Map<String, Object>> entity =
+                new HttpEntity<>(
+                        payload,
+                        headers
+                );
+
+        int maxAttempts =
+                Math.max(1, interviewOpenAiProperties.getMaxRetries() + 1);
+
+        long startedAt = System.currentTimeMillis();
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                ResponseEntity<String> response =
+                        openAiRestTemplate.exchange(
+                                interviewOpenAiProperties.getEndpoint(),
+                                HttpMethod.POST,
+                                entity,
+                                String.class
+                        );
+
+                String rawBody = response.getBody();
+
+                if (rawBody == null || rawBody.isBlank()) {
+                    throw new RuntimeException("OpenAI response is empty");
+                }
+
+                String cleanJson =
+                        JsonCleanerUtil.clean(
+                                extractOpenAiContent(rawBody)
+                        );
+
+                TokenUsage usage =
+                        parseOpenAiUsage(rawBody);
+
+                aiUsageLogService.log(
+                        userId,
+                        useCase,
+                        AiRequestStatus.SUCCESS,
+                        provider(),
+                        model(),
+                        referenceId,
+                        response.getStatusCode().value(),
+                        usage.promptTokens(),
+                        usage.completionTokens(),
+                        usage.totalTokens(),
+                        estimateCost(
+                                usage.promptTokens(),
+                                usage.completionTokens()
+                        ),
+                        System.currentTimeMillis() - startedAt,
+                        null,
+                        rawBody
+                );
+
+                return cleanJson;
+            } catch (HttpStatusCodeException ex) {
+                if (attempt < maxAttempts &&
+                        shouldRetry(ex.getStatusCode().value())) {
+                    sleepBeforeRetry(attempt);
+                    continue;
+                }
+
+                String errorBody = ex.getResponseBodyAsString();
+
+                aiUsageLogService.log(
+                        userId,
+                        useCase,
+                        AiRequestStatus.FAILED,
+                        provider(),
+                        model(),
+                        referenceId,
+                        ex.getStatusCode().value(),
+                        null,
+                        null,
+                        null,
+                        BigDecimal.ZERO,
+                        System.currentTimeMillis() - startedAt,
+                        buildOpenAiErrorMessage(ex),
+                        errorBody
+                );
+
+                throw new RuntimeException(
+                        buildOpenAiErrorMessage(ex),
+                        ex
+                );
+            } catch (RestClientException ex) {
+                if (attempt < maxAttempts) {
+                    sleepBeforeRetry(attempt);
+                    continue;
+                }
+
+                aiUsageLogService.log(
+                        userId,
+                        useCase,
+                        AiRequestStatus.FAILED,
+                        provider(),
+                        model(),
+                        referenceId,
+                        null,
+                        null,
+                        null,
+                        null,
+                        BigDecimal.ZERO,
+                        System.currentTimeMillis() - startedAt,
+                        "Cannot call OpenAI service: " + ex.getMessage(),
+                        null
+                );
+
+                throw new RuntimeException(
+                        "Cannot call OpenAI service",
+                        ex
+                );
+            } catch (RuntimeException ex) {
+                aiUsageLogService.log(
+                        userId,
+                        useCase,
+                        AiRequestStatus.FAILED,
+                        provider(),
+                        model(),
+                        referenceId,
+                        null,
+                        null,
+                        null,
+                        null,
+                        BigDecimal.ZERO,
+                        System.currentTimeMillis() - startedAt,
+                        ex.getMessage(),
+                        null
+                );
+                throw ex;
+            }
+        }
+
+        throw new RuntimeException("OpenAI request failed");
+    }
+
+    @Override
+    public String provider() {
+        return "OPENAI";
+    }
+
+    @Override
+    public String model() {
+        return interviewOpenAiProperties.getModel();
+    }
+
+    private void validateProvider() {
+        String provider =
+                interviewAiProperties.getProvider() == null
+                        ? ""
+                        : interviewAiProperties.getProvider().trim().toLowerCase();
+
+        if (!"openai".equals(provider)) {
+            throw new RuntimeException(
+                    "Unsupported interview AI provider: " + interviewAiProperties.getProvider()
+            );
+        }
+    }
+
+    private boolean shouldRetry(
+            int statusCode
+    ) {
+
+        return statusCode == 429 || statusCode >= 500;
+    }
+
+    private void sleepBeforeRetry(
+            int attempt
+    ) {
+
+        long waitMs = Math.min(3000L, 400L * attempt);
+
+        try {
+            Thread.sleep(waitMs);
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void enforceRateLimit() {
+        int rateLimit = interviewOpenAiProperties.getRateLimitPerSecond();
+
+        if (rateLimit <= 0) {
+            return;
+        }
+
+        long intervalMs = Math.max(1L, 1000L / rateLimit);
+
+        while (true) {
+            long now = System.currentTimeMillis();
+            long allowedAt = nextAllowedRequestAtMs.get();
+
+            if (allowedAt > now) {
+                try {
+                    Thread.sleep(allowedAt - now);
+                } catch (InterruptedException interruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                continue;
+            }
+
+            long nextAllowedAt = now + intervalMs;
+            if (nextAllowedRequestAtMs.compareAndSet(allowedAt, nextAllowedAt)) {
+                return;
+            }
+        }
+    }
+
+    private String extractOpenAiContent(
+            String rawBody
+    ) {
+
+        try {
+            JsonNode root =
+                    objectMapper.readTree(rawBody);
+            JsonNode choices = root.path("choices");
+            if (!choices.isArray() || choices.isEmpty()) {
+                String errorMessage =
+                        root.path("error")
+                                .path("message")
+                                .asText("");
+                if (!errorMessage.isBlank()) {
+                    throw new RuntimeException("OpenAI error: " + errorMessage);
+                }
+                throw new RuntimeException("OpenAI returned empty choices");
+            }
+
+            String content =
+                    choices.get(0)
+                            .path("message")
+                            .path("content")
+                            .asText("")
+                            .trim();
+
+            if (content.isBlank()) {
+                throw new RuntimeException("OpenAI returned empty content");
+            }
+
+            return content;
+        } catch (RuntimeException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new RuntimeException("Cannot parse OpenAI response", ex);
+        }
+    }
+
+    private TokenUsage parseOpenAiUsage(
+            String rawBody
+    ) {
+
+        try {
+            JsonNode root =
+                    objectMapper.readTree(rawBody);
+            JsonNode usageNode =
+                    root.path("usage");
+
+            return new TokenUsage(
+                    nullableInt(usageNode.path("prompt_tokens")),
+                    nullableInt(usageNode.path("completion_tokens")),
+                    nullableInt(usageNode.path("total_tokens"))
+            );
+        } catch (Exception ex) {
+            return new TokenUsage(null, null, null);
+        }
+    }
+
+    private Integer nullableInt(
+            JsonNode node
+    ) {
+
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+
+        if (!node.canConvertToInt()) {
+            return null;
+        }
+
+        return node.asInt();
+    }
+
+    private BigDecimal estimateCost(
+            Integer promptTokens,
+            Integer completionTokens
+    ) {
+
+        if (promptTokens == null && completionTokens == null) {
+            return BigDecimal.ZERO;
+        }
+
+        BigDecimal promptTokenCost =
+                interviewOpenAiProperties.getInputCostPer1kTokens()
+                        .multiply(BigDecimal.valueOf(promptTokens == null ? 0 : promptTokens))
+                        .divide(BigDecimal.valueOf(1000), 8, RoundingMode.HALF_UP);
+
+        BigDecimal completionTokenCost =
+                interviewOpenAiProperties.getOutputCostPer1kTokens()
+                        .multiply(BigDecimal.valueOf(completionTokens == null ? 0 : completionTokens))
+                        .divide(BigDecimal.valueOf(1000), 8, RoundingMode.HALF_UP);
+
+        return promptTokenCost
+                .add(completionTokenCost)
+                .setScale(6, RoundingMode.HALF_UP);
+    }
+
+    private String buildOpenAiErrorMessage(
+            HttpStatusCodeException ex
+    ) {
+
+        String bodyText =
+                ex.getResponseBodyAsString();
+
+        if (bodyText == null || bodyText.isBlank()) {
+            return "OpenAI request failed: " + ex.getStatusCode();
+        }
+
+        try {
+            JsonNode root =
+                    objectMapper.readTree(bodyText);
+            String message =
+                    root.path("error")
+                            .path("message")
+                            .asText("");
+            if (!message.isBlank()) {
+                return "OpenAI request failed: " + message;
+            }
+        } catch (Exception ignored) {
+            // no-op
+        }
+
+        return "OpenAI request failed: " + bodyText;
+    }
+
+    private record TokenUsage(
+            Integer promptTokens,
+            Integer completionTokens,
+            Integer totalTokens
+    ) {
+    }
+}
