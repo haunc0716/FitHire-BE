@@ -18,7 +18,6 @@ public class CvScoringFeedback extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private FeedbackType feedbackType;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String content;
 }

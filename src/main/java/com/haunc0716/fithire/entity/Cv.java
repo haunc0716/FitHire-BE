@@ -11,7 +11,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
@@ -53,11 +52,9 @@ public class Cv {
     @Column(nullable = false, length = 20)
     private CvStatus status;
 
-    @Lob
     @Column(name = "ai_result_json", columnDefinition = "TEXT")
     private String aiResultJson;
 
-    @Lob
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 

@@ -26,11 +26,9 @@ public class MockInterviewSession extends BaseEntity {
     @Column(nullable = false, length = 80)
     private String interviewType;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String jobDescription;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String cvContent;
 
@@ -58,23 +56,18 @@ public class MockInterviewSession extends BaseEntity {
 
     private Integer overallScore;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String finalSummary;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String strengthsJson;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String weaknessesJson;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String recommendationsJson;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String errorMessage;
 

@@ -20,7 +20,6 @@ public class MockInterviewQuestion extends BaseEntity {
     @Column(nullable = false)
     private Integer questionOrder;
 
-    @Lob
     @Column(nullable = false, columnDefinition = "TEXT")
     private String questionText;
 
@@ -36,4 +35,3 @@ public class MockInterviewQuestion extends BaseEntity {
 
     private LocalDateTime askedAt;
 }
-

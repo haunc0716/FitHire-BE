@@ -6,7 +6,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import lombok.Getter;
@@ -56,11 +55,9 @@ public class AiUsageLog extends BaseEntity {
     @Column(name = "latency_ms")
     private Long latencyMs;
 
-    @Lob
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 
-    @Lob
     @Column(name = "response_snippet", columnDefinition = "TEXT")
     private String responseSnippet;
 }

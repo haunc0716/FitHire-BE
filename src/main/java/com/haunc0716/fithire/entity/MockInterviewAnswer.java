@@ -23,7 +23,6 @@ public class MockInterviewAnswer extends BaseEntity {
     @Column(nullable = false, length = 20)
     private MockInterviewInputType inputType;
 
-    @Lob
     @Column(nullable = false, columnDefinition = "TEXT")
     private String answerText;
 
@@ -69,11 +68,9 @@ public class MockInterviewAnswer extends BaseEntity {
 
     private Integer overallScore;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String feedback;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String followUpQuestion;
 }

@@ -19,7 +19,6 @@ public class CvScoringSession extends BaseEntity {
 
     private String fileType;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String extractedText;
 
@@ -32,7 +31,6 @@ public class CvScoringSession extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private CvScoringStatus status;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String errorMessage;
 }
