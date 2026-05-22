@@ -29,6 +29,9 @@ public class InterviewSessionServiceImpl
     private static final int DEFAULT_QUESTION_COUNT = 5;
     private static final int MIN_QUESTION_COUNT = 4;
     private static final int MAX_QUESTION_COUNT = 8;
+    private static final String DEFAULT_INDUSTRY = "general";
+    private static final String DEFAULT_LEVEL = "middle";
+    private static final String DEFAULT_INTERVIEW_TYPE = "mixed";
 
     private final MockInterviewSessionRepository sessionRepository;
     private final InterviewAiClient interviewAiClient;
@@ -49,26 +52,27 @@ public class InterviewSessionServiceImpl
                 new MockInterviewSession();
         session.setUser(user);
         session.setIndustry(
-                request.getIndustry()
-                        .trim()
+                DEFAULT_INDUSTRY
         );
         session.setLevel(
-                request.getLevel()
-                        .trim()
+                normalizeLabel(
+                        request.getLevel(),
+                        DEFAULT_LEVEL
+                )
         );
         session.setInterviewType(
-                request.getInterviewType()
-                        .trim()
+                normalizeLabel(
+                        request.getInterviewType(),
+                        DEFAULT_INTERVIEW_TYPE
+                )
         );
         session.setJobDescription(
-                normalizeText(
+                normalizeRequiredText(
                         request.getJd()
                 )
         );
         session.setCvContent(
-                normalizeText(
-                        request.getCvText()
-                )
+                null
         );
         session.setTargetQuestionCount(
                 questionCount
@@ -228,6 +232,38 @@ public class InterviewSessionServiceImpl
         }
 
         return value.trim();
+    }
+
+    private String normalizeLabel(
+            String value,
+            String fallback
+    ) {
+
+        String normalized =
+                normalizeText(value);
+
+        if (normalized == null) {
+            return fallback;
+        }
+
+        return normalized;
+    }
+
+    private String normalizeRequiredText(
+            String value
+    ) {
+
+        String normalized =
+                normalizeText(value);
+
+        if (normalized == null) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "jd is required."
+            );
+        }
+
+        return normalized;
     }
 
     private String writeAsJson(

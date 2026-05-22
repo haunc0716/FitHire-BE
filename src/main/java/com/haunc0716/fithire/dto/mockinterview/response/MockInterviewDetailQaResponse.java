@@ -33,5 +33,10 @@ public class MockInterviewDetailQaResponse {
     private String feedback;
 
     private String followUpQuestion;
-}
 
+    private String audioUrl;
+
+    private Long audioDurationMs;
+
+    private String audioMimeType;
+}

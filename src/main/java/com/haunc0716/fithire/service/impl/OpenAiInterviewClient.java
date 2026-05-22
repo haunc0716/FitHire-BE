@@ -2,16 +2,17 @@ package com.haunc0716.fithire.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.haunc0716.fithire.configuration.InterviewAiProperties;
 import com.haunc0716.fithire.configuration.InterviewOpenAiProperties;
 import com.haunc0716.fithire.enums.AiRequestStatus;
 import com.haunc0716.fithire.enums.AiUseCase;
+import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.service.AiUsageLogService;
-import com.haunc0716.fithire.service.InterviewAiClient;
+import com.haunc0716.fithire.service.mockinterview.ai.provider.InterviewAiProvider;
 import com.haunc0716.fithire.util.JsonCleanerUtil;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -28,33 +30,44 @@ import org.springframework.web.client.RestTemplate;
 
 @Service
 @RequiredArgsConstructor
-public class OpenAiInterviewClient implements InterviewAiClient {
+public class OpenAiInterviewClient implements InterviewAiProvider {
 
     @Qualifier("openAiRestTemplate")
     private final RestTemplate openAiRestTemplate;
     private final ObjectMapper objectMapper;
-    private final InterviewAiProperties interviewAiProperties;
     private final InterviewOpenAiProperties interviewOpenAiProperties;
     private final AiUsageLogService aiUsageLogService;
     private final AtomicLong nextAllowedRequestAtMs = new AtomicLong(0);
 
     @Override
     public String generateJson(
+            String providerCode,
             String prompt,
             AiUseCase useCase,
             Long userId,
             String referenceId
     ) {
 
-        validateProvider();
+        if (!supports(providerCode)) {
+            throw new ApiException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Unsupported interview AI provider: " + providerCode
+            );
+        }
 
         if (prompt == null || prompt.isBlank()) {
-            throw new RuntimeException("Prompt is empty");
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Prompt không hop le."
+            );
         }
 
         if (interviewOpenAiProperties.getApiKey() == null ||
                 interviewOpenAiProperties.getApiKey().isBlank()) {
-            throw new RuntimeException("OpenAI API key is missing");
+            throw new ApiException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Chưa cau hinh API key cho Interview AI."
+            );
         }
 
         enforceRateLimit();
@@ -112,7 +125,10 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                 String rawBody = response.getBody();
 
                 if (rawBody == null || rawBody.isBlank()) {
-                    throw new RuntimeException("OpenAI response is empty");
+                    throw new ApiException(
+                            HttpStatus.BAD_GATEWAY,
+                            "NEXAI trả về du lieu rong."
+                    );
                 }
 
                 String cleanJson =
@@ -127,7 +143,7 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                         userId,
                         useCase,
                         AiRequestStatus.SUCCESS,
-                        provider(),
+                        providerName(providerCode),
                         model(),
                         referenceId,
                         response.getStatusCode().value(),
@@ -157,7 +173,7 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                         userId,
                         useCase,
                         AiRequestStatus.FAILED,
-                        provider(),
+                        providerName(providerCode),
                         model(),
                         referenceId,
                         ex.getStatusCode().value(),
@@ -170,10 +186,7 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                         errorBody
                 );
 
-                throw new RuntimeException(
-                        buildOpenAiErrorMessage(ex),
-                        ex
-                );
+                throw buildAiException(ex);
             } catch (RestClientException ex) {
                 if (attempt < maxAttempts) {
                     sleepBeforeRetry(attempt);
@@ -184,7 +197,7 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                         userId,
                         useCase,
                         AiRequestStatus.FAILED,
-                        provider(),
+                        providerName(providerCode),
                         model(),
                         referenceId,
                         null,
@@ -193,20 +206,20 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                         null,
                         BigDecimal.ZERO,
                         System.currentTimeMillis() - startedAt,
-                        "Cannot call OpenAI service: " + ex.getMessage(),
+                        "Cannot call AI service: " + ex.getMessage(),
                         null
                 );
 
-                throw new RuntimeException(
-                        "Cannot call OpenAI service",
-                        ex
+                throw new ApiException(
+                        HttpStatus.BAD_GATEWAY,
+                        "Không the kết nối den NEXAI."
                 );
             } catch (RuntimeException ex) {
                 aiUsageLogService.log(
                         userId,
                         useCase,
                         AiRequestStatus.FAILED,
-                        provider(),
+                        providerName(providerCode),
                         model(),
                         referenceId,
                         null,
@@ -222,30 +235,46 @@ public class OpenAiInterviewClient implements InterviewAiClient {
             }
         }
 
-        throw new RuntimeException("OpenAI request failed");
+        throw new ApiException(
+                HttpStatus.BAD_GATEWAY,
+                "Yêu cầu NEXAI thất bại."
+        );
     }
 
     @Override
-    public String provider() {
-        return "OPENAI";
+    public boolean supports(
+            String providerCode
+    ) {
+        if (providerCode == null ||
+                providerCode.isBlank()) {
+            return false;
+        }
+
+        String normalized =
+                providerCode.trim()
+                        .toLowerCase(Locale.ROOT);
+
+        return "openai".equals(normalized) ||
+                "nexai".equals(normalized);
+    }
+
+    @Override
+    public String providerName(
+            String providerCode
+    ) {
+
+        if (providerCode == null ||
+                providerCode.isBlank()) {
+            return "NEXAI";
+        }
+
+        return providerCode.trim()
+                .toUpperCase(Locale.ROOT);
     }
 
     @Override
     public String model() {
         return interviewOpenAiProperties.getModel();
-    }
-
-    private void validateProvider() {
-        String provider =
-                interviewAiProperties.getProvider() == null
-                        ? ""
-                        : interviewAiProperties.getProvider().trim().toLowerCase();
-
-        if (!"openai".equals(provider)) {
-            throw new RuntimeException(
-                    "Unsupported interview AI provider: " + interviewAiProperties.getProvider()
-            );
-        }
     }
 
     private boolean shouldRetry(
@@ -311,9 +340,15 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                                 .path("message")
                                 .asText("");
                 if (!errorMessage.isBlank()) {
-                    throw new RuntimeException("OpenAI error: " + errorMessage);
+                    throw new ApiException(
+                            HttpStatus.BAD_GATEWAY,
+                            "NEXAI loi: " + errorMessage
+                    );
                 }
-                throw new RuntimeException("OpenAI returned empty choices");
+                throw new ApiException(
+                        HttpStatus.BAD_GATEWAY,
+                        "NEXAI không trả về câu trả lời hop le."
+                );
             }
 
             String content =
@@ -324,14 +359,20 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                             .trim();
 
             if (content.isBlank()) {
-                throw new RuntimeException("OpenAI returned empty content");
+                throw new ApiException(
+                        HttpStatus.BAD_GATEWAY,
+                        "NEXAI trả về nội dung rong."
+                );
             }
 
             return content;
         } catch (RuntimeException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw new RuntimeException("Cannot parse OpenAI response", ex);
+            throw new ApiException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Không the doc phan hoi tu NEXAI."
+            );
         }
     }
 
@@ -402,7 +443,7 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                 ex.getResponseBodyAsString();
 
         if (bodyText == null || bodyText.isBlank()) {
-            return "OpenAI request failed: " + ex.getStatusCode();
+            return "NEXAI yêu cầu thất bại: " + ex.getStatusCode();
         }
 
         try {
@@ -413,13 +454,47 @@ public class OpenAiInterviewClient implements InterviewAiClient {
                             .path("message")
                             .asText("");
             if (!message.isBlank()) {
-                return "OpenAI request failed: " + message;
+                return "NEXAI yêu cầu thất bại: " + message;
             }
         } catch (Exception ignored) {
             // no-op
         }
 
-        return "OpenAI request failed: " + bodyText;
+        return "NEXAI yêu cầu thất bại: " + bodyText;
+    }
+
+    private ApiException buildAiException(
+            HttpStatusCodeException ex
+    ) {
+
+        int statusCode =
+                ex.getStatusCode().value();
+
+        if (statusCode == 401 || statusCode == 403) {
+            return new ApiException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Xác thực NEXAI thất bại. Vui lòng kiem tra API key."
+            );
+        }
+
+        if (statusCode == 429) {
+            return new ApiException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "NEXAI dang quá tải hoac ban da vuot giới hạn. Vui lòng thu lai sau."
+            );
+        }
+
+        if (statusCode >= 500) {
+            return new ApiException(
+                    HttpStatus.BAD_GATEWAY,
+                    "NEXAI tạm thời loi. Vui lòng thu lai sau."
+            );
+        }
+
+        return new ApiException(
+                HttpStatus.BAD_GATEWAY,
+                buildOpenAiErrorMessage(ex)
+        );
     }
 
     private record TokenUsage(

@@ -18,10 +18,10 @@ public class InterviewOpenAiProperties {
     private String apiKey = "";
 
     @NotBlank
-    private String endpoint = "https://api.openai.com/v1/chat/completions";
+    private String endpoint = "https://nexai.newdev.net/api/v1/chat/completions";
 
     @NotBlank
-    private String model = "gpt-4.1-mini";
+    private String model = "gpt-4o-mini";
 
     @Min(1)
     private int maxTokens = 1500;

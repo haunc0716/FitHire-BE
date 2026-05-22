@@ -9,5 +9,6 @@ import java.util.UUID;
 public interface MockInterviewAnswerRepository extends JpaRepository<MockInterviewAnswer, UUID> {
 
     List<MockInterviewAnswer> findBySessionIdOrderByCreatedAtAsc(UUID sessionId);
-}
 
+    java.util.Optional<MockInterviewAnswer> findByIdAndSessionUserId(UUID answerId, Long userId);
+}

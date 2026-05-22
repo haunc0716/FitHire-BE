@@ -34,6 +34,16 @@ public class RestTemplateConfig {
         );
     }
 
+    @Bean
+    @Qualifier("voiceRestTemplate")
+    public RestTemplate voiceRestTemplate(
+            InterviewVoiceProperties interviewVoiceProperties
+    ) {
+        return buildTimeoutRestTemplate(
+                interviewVoiceProperties.getTimeoutMs()
+        );
+    }
+
     private RestTemplate buildTimeoutRestTemplate(
             int timeoutMs
     ) {

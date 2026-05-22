@@ -9,7 +9,15 @@ public record ProcessedInterviewAnswer(
         Double speechRateWpm,
         Integer fillerWordCount,
         Integer vocalToneScore,
-        Integer intonationScore
+        Integer intonationScore,
+        String audioStorageKey,
+        String audioUrl,
+        String audioMimeType,
+        String audioOriginalFileName,
+        Long audioSizeBytes,
+        Long audioDurationMs,
+        Double transcriptConfidence,
+        String sttProvider,
+        String sttModel
 ) {
 }
-

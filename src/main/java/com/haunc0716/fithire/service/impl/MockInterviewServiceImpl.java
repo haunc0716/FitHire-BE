@@ -421,9 +421,6 @@ public class MockInterviewServiceImpl
                                 .sessionId(
                                         session.getId()
                                 )
-                                .industry(
-                                        session.getIndustry()
-                                )
                                 .level(
                                         session.getLevel()
                                 )
@@ -532,6 +529,15 @@ public class MockInterviewServiceImpl
                                     .followUpQuestion(
                                             answer == null ? null : answer.getFollowUpQuestion()
                                     )
+                                    .audioUrl(
+                                            answer == null ? null : answer.getAudioUrl()
+                                    )
+                                    .audioDurationMs(
+                                            answer == null ? null : answer.getAudioDurationMs()
+                                    )
+                                    .audioMimeType(
+                                            answer == null ? null : answer.getAudioMimeType()
+                                    )
                                     .build();
                         })
                         .toList();
@@ -541,9 +547,6 @@ public class MockInterviewServiceImpl
                 .sessionId(
                         session.getId()
                 )
-                .industry(
-                        session.getIndustry()
-                )
                 .level(
                         session.getLevel()
                 )
@@ -552,9 +555,6 @@ public class MockInterviewServiceImpl
                 )
                 .jd(
                         session.getJobDescription()
-                )
-                .cvText(
-                        session.getCvContent()
                 )
                 .status(
                         session.getStatus()
@@ -644,6 +644,33 @@ public class MockInterviewServiceImpl
         answer.setIntonationScore(
                 processedAnswer.intonationScore()
         );
+        answer.setAudioStorageKey(
+                processedAnswer.audioStorageKey()
+        );
+        answer.setAudioUrl(
+                processedAnswer.audioUrl()
+        );
+        answer.setAudioMimeType(
+                processedAnswer.audioMimeType()
+        );
+        answer.setAudioOriginalFileName(
+                processedAnswer.audioOriginalFileName()
+        );
+        answer.setAudioSizeBytes(
+                processedAnswer.audioSizeBytes()
+        );
+        answer.setAudioDurationMs(
+                processedAnswer.audioDurationMs()
+        );
+        answer.setTranscriptConfidence(
+                processedAnswer.transcriptConfidence()
+        );
+        answer.setSttProvider(
+                processedAnswer.sttProvider()
+        );
+        answer.setSttModel(
+                processedAnswer.sttModel()
+        );
         answer.setContentScore(
                 evaluation.contentScore()
         );
@@ -663,7 +690,19 @@ public class MockInterviewServiceImpl
                 evaluation.followUpQuestion()
         );
 
-        return answerRepository.save(answer);
+        MockInterviewAnswer saved =
+                answerRepository.save(answer);
+
+        if (saved.getAudioStorageKey() != null &&
+                !saved.getAudioStorageKey().isBlank() &&
+                (saved.getAudioUrl() == null || saved.getAudioUrl().isBlank())) {
+            saved.setAudioUrl(
+                    "/api/mock-interview/answers/" + saved.getId() + "/audio"
+            );
+            saved = answerRepository.save(saved);
+        }
+
+        return saved;
     }
 
     private MockInterviewQuestionResponse toQuestionResponse(
@@ -789,4 +828,3 @@ public class MockInterviewServiceImpl
         }
     }
 }
-

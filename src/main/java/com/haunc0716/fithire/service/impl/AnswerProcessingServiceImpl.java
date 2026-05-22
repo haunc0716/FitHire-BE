@@ -31,7 +31,16 @@ public class AnswerProcessingServiceImpl
                 request.getSpeechRateWpm(),
                 request.getFillerWordCount(),
                 request.getVocalToneScore(),
-                request.getIntonationScore()
+                request.getIntonationScore(),
+                request.getAudioStorageKey(),
+                request.getAudioUrl(),
+                request.getAudioMimeType(),
+                request.getAudioOriginalFileName(),
+                request.getAudioSizeBytes(),
+                request.getAudioDurationMs(),
+                request.getTranscriptConfidence(),
+                request.getSttProvider(),
+                request.getSttModel()
         );
     }
 
@@ -74,4 +83,3 @@ public class AnswerProcessingServiceImpl
                 .length;
     }
 }
-

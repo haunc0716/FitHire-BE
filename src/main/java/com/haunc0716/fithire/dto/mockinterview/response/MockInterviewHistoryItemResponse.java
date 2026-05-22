@@ -13,8 +13,6 @@ public class MockInterviewHistoryItemResponse {
 
     private UUID sessionId;
 
-    private String industry;
-
     private String level;
 
     private String interviewType;
@@ -31,4 +29,3 @@ public class MockInterviewHistoryItemResponse {
 
     private LocalDateTime completedAt;
 }
-

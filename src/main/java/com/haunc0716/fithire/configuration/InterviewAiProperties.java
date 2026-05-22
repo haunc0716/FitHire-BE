@@ -13,5 +13,5 @@ import org.springframework.validation.annotation.Validated;
 public class InterviewAiProperties {
 
     @NotBlank
-    private String provider = "openai";
+    private String provider = "nexai";
 }

@@ -37,6 +37,30 @@ public class MockInterviewAnswer extends BaseEntity {
 
     private Integer intonationScore;
 
+    @Column(length = 512)
+    private String audioStorageKey;
+
+    @Column(length = 512)
+    private String audioUrl;
+
+    @Column(length = 120)
+    private String audioMimeType;
+
+    @Column(length = 255)
+    private String audioOriginalFileName;
+
+    private Long audioSizeBytes;
+
+    private Long audioDurationMs;
+
+    private Double transcriptConfidence;
+
+    @Column(length = 40)
+    private String sttProvider;
+
+    @Column(length = 120)
+    private String sttModel;
+
     private Integer contentScore;
 
     private Integer communicationScore;
@@ -53,4 +77,3 @@ public class MockInterviewAnswer extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String followUpQuestion;
 }
-

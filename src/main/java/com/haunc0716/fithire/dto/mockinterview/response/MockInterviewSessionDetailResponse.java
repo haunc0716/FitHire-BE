@@ -14,15 +14,11 @@ public class MockInterviewSessionDetailResponse {
 
     private UUID sessionId;
 
-    private String industry;
-
     private String level;
 
     private String interviewType;
 
     private String jd;
-
-    private String cvText;
 
     private MockInterviewStatus status;
 
@@ -42,4 +38,3 @@ public class MockInterviewSessionDetailResponse {
 
     private MockInterviewFinalReportResponse finalReport;
 }
-

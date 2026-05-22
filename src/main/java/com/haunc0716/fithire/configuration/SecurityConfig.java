@@ -31,7 +31,8 @@ import tools.jackson.databind.ObjectMapper;
         CvAiProperties.class,
         CvGeminiProperties.class,
         InterviewAiProperties.class,
-        InterviewOpenAiProperties.class
+        InterviewOpenAiProperties.class,
+        InterviewVoiceProperties.class
 })
 public class SecurityConfig {
 
