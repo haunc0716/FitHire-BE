@@ -1,396 +1,370 @@
 package com.haunc0716.fithire.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.haunc0716.fithire.dto.cvscoring.*;
-import com.haunc0716.fithire.entity.*;
-import com.haunc0716.fithire.enums.*;
-import com.haunc0716.fithire.repository.*;
-import com.haunc0716.fithire.service.*;
-import com.haunc0716.fithire.util.*;
+import com.haunc0716.fithire.dto.cvscoring.CvScoringDetailResponse;
+import com.haunc0716.fithire.dto.cvscoring.CvScoringHistoryItemResponse;
+import com.haunc0716.fithire.dto.cvscoring.CvScoringResponse;
+import com.haunc0716.fithire.entity.CvScoringDetail;
+import com.haunc0716.fithire.entity.CvScoringFeedback;
+import com.haunc0716.fithire.entity.CvScoringSession;
+import com.haunc0716.fithire.entity.User;
+import com.haunc0716.fithire.enums.CvScoringStatus;
+import com.haunc0716.fithire.enums.FeedbackType;
+import com.haunc0716.fithire.exception.ApiException;
+import com.haunc0716.fithire.repository.CvScoringDetailRepository;
+import com.haunc0716.fithire.repository.CvScoringFeedbackRepository;
+import com.haunc0716.fithire.repository.CvScoringSessionRepository;
+import com.haunc0716.fithire.service.CvScoringService;
+import com.haunc0716.fithire.service.CvTextExtractorService;
+import com.haunc0716.fithire.service.InterviewAiClient;
+import com.haunc0716.fithire.service.UserService;
+import com.haunc0716.fithire.service.cvscoring.AiFeedbackService;
+import com.haunc0716.fithire.service.cvscoring.AtsScoringService;
+import com.haunc0716.fithire.service.cvscoring.CvParsingService;
+import com.haunc0716.fithire.service.cvscoring.model.AiFeedbackResult;
+import com.haunc0716.fithire.service.cvscoring.model.AtsAnalysisResult;
+import com.haunc0716.fithire.service.cvscoring.model.ParsedCvData;
+import com.haunc0716.fithire.util.FileValidatorUtil;
 import lombok.RequiredArgsConstructor;
-import lombok.SneakyThrows;
-import org.springframework.data.domain.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class CvScoringServiceImpl
         implements CvScoringService {
 
-    private final CvTextExtractorService
-            cvTextExtractorService;
+    private static final int MAX_CV_CHARS = 30000;
+    private static final String LIST_SEPARATOR = " || ";
 
-    private final CvScoringAiService
-            cvScoringAiService;
+    private final CvTextExtractorService cvTextExtractorService;
+    private final CvParsingService cvParsingService;
+    private final AtsScoringService atsScoringService;
+    private final AiFeedbackService aiFeedbackService;
+    private final InterviewAiClient interviewAiClient;
 
-    private final CvScoringSessionRepository
-            sessionRepository;
+    private final CvScoringSessionRepository sessionRepository;
+    private final CvScoringDetailRepository detailRepository;
+    private final CvScoringFeedbackRepository feedbackRepository;
 
-    private final CvScoringDetailRepository
-            detailRepository;
-
-    private final CvScoringFeedbackRepository
-            feedbackRepository;
-
-    private final ObjectMapper
-            objectMapper;
+    private final UserService userService;
 
     @Override
-    @SneakyThrows
     public CvScoringResponse scoreCv(
+            Long userId,
             MultipartFile file
     ) {
 
         FileValidatorUtil.validate(file);
 
-        User user =
-                CurrentUserUtil
-                        .getCurrentUser();
+        User user = userService.getActiveUserOrThrow(userId);
 
-        // 1. Extract CV text
+        String extractedText = cvTextExtractorService.extractText(file);
 
-        String extractedText =
-                cvTextExtractorService
-                        .extractText(file);
-
-        // 2. Create session
-
-        CvScoringSession session =
-                new CvScoringSession();
-
+        CvScoringSession session = new CvScoringSession();
         session.setUser(user);
-
-        session.setOriginalFileName(
-                file.getOriginalFilename()
-        );
-
-        session.setFileType(
-                file.getContentType()
-        );
-
-        session.setExtractedText(
-                extractedText
-        );
-
-        session.setAiProvider(
-                "GEMINI"
-        );
-
-        session.setAiModel(
-                "gemini-2.0-flash"
-        );
-
-        session.setStatus(
-                CvScoringStatus.PROCESSING
-        );
-
+        session.setOriginalFileName(file.getOriginalFilename());
+        session.setFileType(file.getContentType());
+        session.setExtractedText(extractedText);
+        session.setAiProvider(interviewAiClient.provider());
+        session.setAiModel(interviewAiClient.model());
+        session.setStatus(CvScoringStatus.PROCESSING);
         sessionRepository.save(session);
 
         try {
+            String scoringText = truncateCvText(extractedText);
 
-            // 3. Call AI
+            ParsedCvData parsedCvData =
+                    cvParsingService.parse(scoringText);
 
-            String rawResponse =
-                    cvScoringAiService
-                            .scoreCv(
-                                    extractedText
-                            );
+            AtsAnalysisResult atsAnalysisResult =
+                    atsScoringService.analyze(parsedCvData, null);
 
-            // 4. Extract AI text
-
-            String aiText =
-                    GeminiResponseParser
-                            .extractText(
-                                    rawResponse
-                            );
-
-            // 5. Clean JSON
-
-            String cleanJson =
-                    JsonCleanerUtil
-                            .clean(aiText);
-
-            // 6. Parse JSON
-
-            CvScoringAiResult aiResult =
-                    objectMapper.readValue(
-                            cleanJson,
-                            CvScoringAiResult.class
+            AiFeedbackResult aiFeedbackResult =
+                    aiFeedbackService.generateFeedback(
+                            atsAnalysisResult,
+                            null,
+                            userId,
+                            session.getId().toString()
                     );
 
-            // 7. Update session
-
-            session.setOverallScore(
-                    aiResult.getOverallScore()
-            );
-
-            session.setStatus(
-                    CvScoringStatus.COMPLETED
-            );
-
+            session.setOverallScore(atsAnalysisResult.getTotalScore());
+            session.setStatus(CvScoringStatus.COMPLETED);
             sessionRepository.save(session);
 
-            // 8. Save details
+            List<CvScoringDetailResponse> details =
+                    saveDetails(session, atsAnalysisResult);
 
-            List<CvScoringDetailResponse>
-                    detailResponses =
-                    saveDetails(
-                            session,
-                            aiResult
-                    );
+            saveFeedbacks(session, aiFeedbackResult);
 
-            // 9. Save feedbacks
-
-            saveFeedbacks(
-                    session,
-                    aiResult
+            return buildResponse(
+                    session.getId(),
+                    atsAnalysisResult,
+                    aiFeedbackResult,
+                    details
             );
 
-            // 10. Return response
-
-            return CvScoringResponse
-                    .builder()
-                    .sessionId(
-                            session.getId()
-                    )
-                    .overallScore(
-                            aiResult.getOverallScore()
-                    )
-                    .details(
-                            detailResponses
-                    )
-                    .strengths(
-                            aiResult.getStrengths()
-                    )
-                    .weaknesses(
-                            aiResult.getWeaknesses()
-                    )
-                    .improvements(
-                            aiResult.getImprovements()
-                    )
-                    .build();
-
-        } catch (Exception e) {
-
-            session.setStatus(
-                    CvScoringStatus.FAILED
-            );
-
-            session.setErrorMessage(
-                    e.getMessage()
-            );
-
+        } catch (Exception exception) {
+            session.setStatus(CvScoringStatus.FAILED);
+            session.setErrorMessage(exception.getMessage());
             sessionRepository.save(session);
-
-            throw e;
+            throw exception;
         }
     }
 
     @Override
-    public Page<CvScoringHistoryItemResponse>
-    getHistory(
+    public Page<CvScoringHistoryItemResponse> getHistory(
+            Long userId,
             Pageable pageable
     ) {
 
-        User user =
-                CurrentUserUtil
-                        .getCurrentUser();
+        userService.getActiveUserOrThrow(userId);
 
         return sessionRepository
-                .findByUserIdOrderByCreatedAtDesc(
-                        user.getId(),
-                        pageable
-                )
-                .map(session ->
-                        CvScoringHistoryItemResponse
-                                .builder()
-                                .sessionId(
-                                        session.getId()
-                                )
-                                .originalFileName(
-                                        session.getOriginalFileName()
-                                )
-                                .overallScore(
-                                        session.getOverallScore()
-                                )
-                                .status(
-                                        session.getStatus()
-                                                .name()
-                                )
-                                .createdAt(
-                                        session.getCreatedAt()
-                                )
+                .findHistoryByUserId(userId, pageable)
+                .map(historyItem ->
+                        CvScoringHistoryItemResponse.builder()
+                                .sessionId(historyItem.getSessionId())
+                                .originalFileName(historyItem.getOriginalFileName())
+                                .overallScore(historyItem.getOverallScore())
+                                .status(historyItem.getStatus() == null ? null : historyItem.getStatus().name())
+                                .createdAt(historyItem.getCreatedAt())
                                 .build()
                 );
     }
 
     @Override
     public CvScoringResponse getDetail(
+            Long userId,
             UUID sessionId
     ) {
 
-        CvScoringSession session =
+        userService.getActiveUserOrThrow(userId);
+
+        var sessionSummary =
                 sessionRepository
-                        .findById(sessionId)
-                        .orElseThrow(
-                                () ->
-                                        new RuntimeException(
-                                                "Session not found"
-                                        )
+                        .findSummaryById(sessionId)
+                        .orElseThrow(() ->
+                                new ApiException(
+                                        HttpStatus.NOT_FOUND,
+                                        "Session not found"
+                                )
                         );
 
-        List<CvScoringDetailResponse>
-                details =
-                detailRepository
-                        .findBySessionId(sessionId)
-                        .stream()
+        if (!userId.equals(sessionSummary.getUserId())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "You are not allowed to access this session."
+            );
+        }
+
+        List<CvScoringDetail> persistedDetails =
+                detailRepository.findBySessionId(sessionId);
+
+        List<CvScoringDetailResponse> details =
+                persistedDetails.stream()
+                        .filter(detail -> isCategoryDetail(detail.getCriteriaKey()))
                         .map(detail ->
-                                CvScoringDetailResponse
-                                        .builder()
-                                        .criteriaKey(
-                                                detail.getCriteriaKey()
-                                        )
-                                        .criteriaName(
-                                                detail.getCriteriaName()
-                                        )
-                                        .score(
-                                                detail.getScore()
-                                        )
-                                        .feedback(
-                                                detail.getFeedback()
-                                        )
-                                        .suggestion(
-                                                detail.getSuggestion()
-                                        )
+                                CvScoringDetailResponse.builder()
+                                        .criteriaKey(detail.getCriteriaKey())
+                                        .criteriaName(detail.getCriteriaName())
+                                        .score(detail.getScore())
+                                        .feedback(detail.getFeedback())
+                                        .suggestion(detail.getSuggestion())
                                         .build()
                         )
                         .toList();
 
-        List<CvScoringFeedback>
-                feedbacks =
-                feedbackRepository
-                        .findBySessionId(sessionId);
+        Integer formatScore = findScoreByKey(persistedDetails, "format");
+        Integer sectionScore = findScoreByKey(persistedDetails, "sections");
+        Integer keywordScore = findScoreByKey(persistedDetails, "keywords");
+        Integer contentScore = findScoreByKey(persistedDetails, "content");
 
-        return CvScoringResponse
-                .builder()
-                .sessionId(
-                        session.getId()
-                )
-                .overallScore(
-                        session.getOverallScore()
-                )
+        List<String> missingKeywords =
+                parsePersistedList(findFeedbackByKey(persistedDetails, "missing_keywords"));
+
+        List<String> missingSections =
+                parsePersistedList(findFeedbackByKey(persistedDetails, "missing_sections"));
+
+        List<String> detectedSkills =
+                parsePersistedList(findFeedbackByKey(persistedDetails, "detected_skills"));
+
+        List<CvScoringFeedback> feedbacks =
+                feedbackRepository.findBySessionId(sessionId);
+
+        List<String> strengths = extractFeedbacks(feedbacks, FeedbackType.STRENGTH);
+        List<String> weaknesses = extractFeedbacks(feedbacks, FeedbackType.WEAKNESS);
+        List<String> suggestions = extractFeedbacks(feedbacks, FeedbackType.IMPROVEMENT);
+
+        return CvScoringResponse.builder()
+                .sessionId(sessionSummary.getId())
+                .totalScore(sessionSummary.getOverallScore())
+                .overallScore(sessionSummary.getOverallScore())
+                .formatScore(formatScore)
+                .sectionScore(sectionScore)
+                .keywordScore(keywordScore)
+                .contentScore(contentScore)
+                .missingKeywords(missingKeywords)
+                .missingSections(missingSections)
+                .detectedSkills(detectedSkills)
                 .details(details)
-                .strengths(
-                        extractFeedbacks(
-                                feedbacks,
-                                FeedbackType.STRENGTH
-                        )
-                )
-                .weaknesses(
-                        extractFeedbacks(
-                                feedbacks,
-                                FeedbackType.WEAKNESS
-                        )
-                )
-                .improvements(
-                        extractFeedbacks(
-                                feedbacks,
-                                FeedbackType.IMPROVEMENT
-                        )
-                )
+                .strengths(strengths)
+                .weaknesses(weaknesses)
+                .suggestions(suggestions)
+                .improvements(suggestions)
                 .build();
     }
 
-    private List<CvScoringDetailResponse>
-    saveDetails(
-            CvScoringSession session,
-            CvScoringAiResult aiResult
+    private CvScoringResponse buildResponse(
+            UUID sessionId,
+            AtsAnalysisResult atsAnalysisResult,
+            AiFeedbackResult aiFeedbackResult,
+            List<CvScoringDetailResponse> details
     ) {
 
-        List<CvScoringDetailResponse>
-                responses =
-                new ArrayList<>();
+        List<String> strengths = defaultList(aiFeedbackResult.getStrengths());
+        List<String> weaknesses = defaultList(aiFeedbackResult.getWeaknesses());
+        List<String> suggestions = defaultList(aiFeedbackResult.getSuggestions());
 
-        for (CvScoringAiDetail aiDetail
-                : aiResult.getDetails()) {
+        return CvScoringResponse.builder()
+                .sessionId(sessionId)
+                .totalScore(atsAnalysisResult.getTotalScore())
+                .overallScore(atsAnalysisResult.getTotalScore())
+                .formatScore(atsAnalysisResult.getFormatScore())
+                .sectionScore(atsAnalysisResult.getSectionScore())
+                .keywordScore(atsAnalysisResult.getKeywordScore())
+                .contentScore(atsAnalysisResult.getContentScore())
+                .missingKeywords(defaultList(atsAnalysisResult.getMissingKeywords()))
+                .missingSections(defaultList(atsAnalysisResult.getMissingSections()))
+                .detectedSkills(defaultList(atsAnalysisResult.getDetectedSkills()))
+                .details(details)
+                .strengths(strengths)
+                .weaknesses(weaknesses)
+                .suggestions(suggestions)
+                .improvements(suggestions)
+                .build();
+    }
 
-            CvScoringDetail detail =
-                    new CvScoringDetail();
+    private List<CvScoringDetailResponse> saveDetails(
+            CvScoringSession session,
+            AtsAnalysisResult atsAnalysisResult
+    ) {
 
-            detail.setSession(session);
+        List<CvScoringDetailResponse> responses = new ArrayList<>();
 
-            detail.setCriteriaKey(
-                    aiDetail.getCriteriaKey()
-            );
+        responses.add(
+                saveCategoryDetail(
+                        session,
+                        "format",
+                        "Format",
+                        atsAnalysisResult.getFormatScore(),
+                        buildFormatFeedback(atsAnalysisResult.getFormatScore()),
+                        "Uu tien bo cuc 1 cot, tieu de ro rang, tranh icon/trang tri qua nhieu."
+                )
+        );
 
-            detail.setCriteriaName(
-                    aiDetail.getCriteriaName()
-            );
+        responses.add(
+                saveCategoryDetail(
+                        session,
+                        "sections",
+                        "Sections",
+                        atsAnalysisResult.getSectionScore(),
+                        buildSectionFeedback(atsAnalysisResult.getMissingSections()),
+                        "Dam bao co du cac muc: Skills, Experience, Education, Projects, Summary."
+                )
+        );
 
-            detail.setScore(
-                    aiDetail.getScore()
-            );
+        responses.add(
+                saveCategoryDetail(
+                        session,
+                        "keywords",
+                        "Keywords",
+                        atsAnalysisResult.getKeywordScore(),
+                        buildKeywordFeedback(
+                                atsAnalysisResult.getKeywordNotes(),
+                                atsAnalysisResult.getMissingKeywords()
+                        ),
+                        "Them keyword dung ngu canh kinh nghiem thuc te, tranh nhoi tu khoa."
+                )
+        );
 
-            detail.setFeedback(
-                    aiDetail.getFeedback()
-            );
+        responses.add(
+                saveCategoryDetail(
+                        session,
+                        "content",
+                        "Content Quality",
+                        atsAnalysisResult.getContentScore(),
+                        buildContentFeedback(atsAnalysisResult.getContentIssues()),
+                        "Viet thanh tuu theo Action + Tech + Impact co so lieu cu the."
+                )
+        );
 
-            detail.setSuggestion(
-                    aiDetail.getSuggestion()
-            );
-
-            detailRepository.save(detail);
-
-            responses.add(
-                    CvScoringDetailResponse
-                            .builder()
-                            .criteriaKey(
-                                    detail.getCriteriaKey()
-                            )
-                            .criteriaName(
-                                    detail.getCriteriaName()
-                            )
-                            .score(
-                                    detail.getScore()
-                            )
-                            .feedback(
-                                    detail.getFeedback()
-                            )
-                            .suggestion(
-                                    detail.getSuggestion()
-                            )
-                            .build()
-            );
-        }
+        saveListDetail(session, "missing_keywords", "Missing Keywords", atsAnalysisResult.getMissingKeywords());
+        saveListDetail(session, "missing_sections", "Missing Sections", atsAnalysisResult.getMissingSections());
+        saveListDetail(session, "detected_skills", "Detected Skills", atsAnalysisResult.getDetectedSkills());
 
         return responses;
     }
 
-    private void saveFeedbacks(
+    private CvScoringDetailResponse saveCategoryDetail(
             CvScoringSession session,
-            CvScoringAiResult aiResult
+            String criteriaKey,
+            String criteriaName,
+            Integer score,
+            String feedback,
+            String suggestion
     ) {
 
-        saveFeedbackList(
-                session,
-                aiResult.getStrengths(),
-                FeedbackType.STRENGTH
-        );
+        CvScoringDetail detail = new CvScoringDetail();
+        detail.setSession(session);
+        detail.setCriteriaKey(criteriaKey);
+        detail.setCriteriaName(criteriaName);
+        detail.setScore(score);
+        detail.setFeedback(feedback);
+        detail.setSuggestion(suggestion);
+        detailRepository.save(detail);
 
-        saveFeedbackList(
-                session,
-                aiResult.getWeaknesses(),
-                FeedbackType.WEAKNESS
-        );
+        return CvScoringDetailResponse.builder()
+                .criteriaKey(criteriaKey)
+                .criteriaName(criteriaName)
+                .score(score)
+                .feedback(feedback)
+                .suggestion(suggestion)
+                .build();
+    }
 
-        saveFeedbackList(
-                session,
-                aiResult.getImprovements(),
-                FeedbackType.IMPROVEMENT
-        );
+    private void saveListDetail(
+            CvScoringSession session,
+            String criteriaKey,
+            String criteriaName,
+            List<String> values
+    ) {
+
+        CvScoringDetail detail = new CvScoringDetail();
+        detail.setSession(session);
+        detail.setCriteriaKey(criteriaKey);
+        detail.setCriteriaName(criteriaName);
+        detail.setScore(null);
+        detail.setFeedback(joinForPersistence(values));
+        detail.setSuggestion(null);
+        detailRepository.save(detail);
+    }
+
+    private void saveFeedbacks(
+            CvScoringSession session,
+            AiFeedbackResult aiFeedbackResult
+    ) {
+
+        saveFeedbackList(session, aiFeedbackResult.getStrengths(), FeedbackType.STRENGTH);
+        saveFeedbackList(session, aiFeedbackResult.getWeaknesses(), FeedbackType.WEAKNESS);
+        saveFeedbackList(session, aiFeedbackResult.getSuggestions(), FeedbackType.IMPROVEMENT);
     }
 
     private void saveFeedbackList(
@@ -399,21 +373,15 @@ public class CvScoringServiceImpl
             FeedbackType type
     ) {
 
-        if (items == null) {
-            return;
-        }
+        for (String item : defaultList(items)) {
+            if (item == null || item.isBlank()) {
+                continue;
+            }
 
-        for (String item : items) {
-
-            CvScoringFeedback feedback =
-                    new CvScoringFeedback();
-
+            CvScoringFeedback feedback = new CvScoringFeedback();
             feedback.setSession(session);
-
             feedback.setFeedbackType(type);
-
-            feedback.setContent(item);
-
+            feedback.setContent(item.trim());
             feedbackRepository.save(feedback);
         }
     }
@@ -423,15 +391,157 @@ public class CvScoringServiceImpl
             FeedbackType type
     ) {
 
-        return feedbacks
+        return defaultList(feedbacks)
                 .stream()
-                .filter(f ->
-                        f.getFeedbackType()
-                                == type
-                )
-                .map(
-                        CvScoringFeedback::getContent
-                )
+                .filter(item -> item.getFeedbackType() == type)
+                .map(CvScoringFeedback::getContent)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(line -> !line.isBlank())
                 .toList();
+    }
+
+    private boolean isCategoryDetail(
+            String criteriaKey
+    ) {
+
+        return "format".equalsIgnoreCase(criteriaKey) ||
+                "sections".equalsIgnoreCase(criteriaKey) ||
+                "keywords".equalsIgnoreCase(criteriaKey) ||
+                "content".equalsIgnoreCase(criteriaKey);
+    }
+
+    private Integer findScoreByKey(
+            List<CvScoringDetail> details,
+            String key
+    ) {
+
+        for (CvScoringDetail detail : defaultList(details)) {
+            if (key.equalsIgnoreCase(detail.getCriteriaKey())) {
+                return detail.getScore();
+            }
+        }
+
+        return null;
+    }
+
+    private String findFeedbackByKey(
+            List<CvScoringDetail> details,
+            String key
+    ) {
+
+        for (CvScoringDetail detail : defaultList(details)) {
+            if (key.equalsIgnoreCase(detail.getCriteriaKey())) {
+                return detail.getFeedback();
+            }
+        }
+
+        return "";
+    }
+
+    private List<String> parsePersistedList(
+            String rawValue
+    ) {
+
+        if (rawValue == null || rawValue.isBlank()) {
+            return List.of();
+        }
+
+        String[] parts = rawValue.split("\\s*\\|\\|\\s*");
+        List<String> values = new ArrayList<>();
+        for (String part : parts) {
+            String cleaned = part.trim();
+            if (!cleaned.isBlank()) {
+                values.add(cleaned);
+            }
+        }
+
+        return values;
+    }
+
+    private String joinForPersistence(
+            List<String> values
+    ) {
+
+        List<String> safeValues = defaultList(values)
+                .stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(item -> !item.isBlank())
+                .toList();
+
+        if (safeValues.isEmpty()) {
+            return "";
+        }
+
+        return String.join(LIST_SEPARATOR, safeValues);
+    }
+
+    private String buildFormatFeedback(
+            int formatScore
+    ) {
+
+        if (formatScore >= 18) {
+            return "CV co dinh dang kha than thien voi ATS va de parse.";
+        }
+        if (formatScore >= 14) {
+            return "Dinh dang CV tam on, nhung van con khoang trong de toi uu ATS.";
+        }
+        return "Dinh dang CV chua toi uu cho ATS, can don gian hoa bo cuc va trang tri.";
+    }
+
+    private String buildSectionFeedback(
+            List<String> missingSections
+    ) {
+
+        if (defaultList(missingSections).isEmpty()) {
+            return "CV da bao phu day du cac section can thiet cho ATS.";
+        }
+
+        return "CV dang thieu section: " + String.join(", ", missingSections) + ".";
+    }
+
+    private String buildKeywordFeedback(
+            List<String> keywordNotes,
+            List<String> missingKeywords
+    ) {
+
+        String mode = "Scoring keyword theo ATS technical signals.";
+
+        String notes = String.join(" ", defaultList(keywordNotes));
+
+        if (defaultList(missingKeywords).isEmpty()) {
+            return mode + " " + notes;
+        }
+
+        return mode + " " + notes + " Missing keywords: " + String.join(", ", missingKeywords) + ".";
+    }
+
+    private String buildContentFeedback(
+            List<String> contentIssues
+    ) {
+
+        if (defaultList(contentIssues).isEmpty()) {
+            return "Noi dung CV da the hien tuong doi ro impact va ky nang thuc thi.";
+        }
+
+        return String.join(" ", contentIssues.stream().limit(3).toList());
+    }
+
+    private String truncateCvText(
+            String cvText
+    ) {
+
+        if (cvText == null || cvText.length() <= MAX_CV_CHARS) {
+            return cvText == null ? "" : cvText;
+        }
+
+        return cvText.substring(0, MAX_CV_CHARS);
+    }
+
+    private <T> List<T> defaultList(
+            List<T> values
+    ) {
+        return values == null ? List.of() : values;
     }
 }

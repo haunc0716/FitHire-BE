@@ -20,11 +20,9 @@ public class CvScoringDetail extends BaseEntity {
 
     private Integer score;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String feedback;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String suggestion;
 }

@@ -10,19 +10,51 @@ public class GeminiResponseParser {
             String response
     ) {
 
+        if (response == null ||
+                response.isBlank()) {
+            throw new RuntimeException(
+                    "Gemini response is empty"
+            );
+        }
+
         ObjectMapper mapper =
                 new ObjectMapper();
 
         JsonNode root =
                 mapper.readTree(response);
 
-        return root
-                .path("candidates")
-                .get(0)
-                .path("content")
-                .path("parts")
-                .get(0)
-                .path("text")
-                .asText();
+        JsonNode candidates =
+                root.path("candidates");
+
+        if (!candidates.isArray() ||
+                candidates.isEmpty()) {
+            String errorMessage =
+                    root.path("error")
+                            .path("message")
+                            .asText();
+
+            throw new RuntimeException(
+                    errorMessage.isBlank()
+                            ? "Gemini returned no candidates"
+                            : "Gemini error: " + errorMessage
+            );
+        }
+
+        String text =
+                candidates.get(0)
+                        .path("content")
+                        .path("parts")
+                        .path(0)
+                        .path("text")
+                        .asText("")
+                        .trim();
+
+        if (text.isBlank()) {
+            throw new RuntimeException(
+                    "Gemini returned empty content"
+            );
+        }
+
+        return text;
     }
 }

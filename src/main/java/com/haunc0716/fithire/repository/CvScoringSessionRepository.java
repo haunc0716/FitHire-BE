@@ -1,17 +1,47 @@
 package com.haunc0716.fithire.repository;
 
 import com.haunc0716.fithire.entity.CvScoringSession;
+import com.haunc0716.fithire.repository.projection.CvScoringHistoryProjection;
+import com.haunc0716.fithire.repository.projection.CvScoringSessionSummaryProjection;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Optional;
 import java.util.UUID;
 
 public interface CvScoringSessionRepository
         extends JpaRepository<CvScoringSession, UUID> {
 
-    Page<CvScoringSession>
-    findByUserIdOrderByCreatedAtDesc(
+    @Query("""
+            select
+                s.id as sessionId,
+                s.originalFileName as originalFileName,
+                s.overallScore as overallScore,
+                s.status as status,
+                s.createdAt as createdAt
+            from CvScoringSession s
+            where s.user.id = :userId
+            """)
+    Page<CvScoringHistoryProjection>
+    findHistoryByUserId(
+            @Param("userId")
             Long userId,
             Pageable pageable
+    );
+
+    @Query("""
+            select
+                s.id as id,
+                s.user.id as userId,
+                s.overallScore as overallScore
+            from CvScoringSession s
+            where s.id = :sessionId
+            """)
+    Optional<CvScoringSessionSummaryProjection>
+    findSummaryById(
+            @Param("sessionId")
+            UUID sessionId
     );
 }

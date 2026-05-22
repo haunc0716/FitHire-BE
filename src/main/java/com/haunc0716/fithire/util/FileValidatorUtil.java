@@ -2,7 +2,8 @@ package com.haunc0716.fithire.util;
 
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 public class FileValidatorUtil {
 
@@ -10,11 +11,13 @@ public class FileValidatorUtil {
             MAX_FILE_SIZE =
             5 * 1024 * 1024;
 
-    private static final List<String>
+    private static final Set<String>
             ALLOWED_TYPES =
-            List.of(
+            Set.of(
                     "application/pdf",
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    "application/x-pdf",
+                    "application/acrobat",
+                    "application/octet-stream"
             );
 
     public static void validate(
@@ -36,13 +39,38 @@ public class FileValidatorUtil {
             );
         }
 
-        if (!ALLOWED_TYPES.contains(
-                file.getContentType()
-        )) {
+        String fileName =
+                file.getOriginalFilename();
+
+        if (fileName == null ||
+                !fileName.toLowerCase(Locale.ROOT)
+                        .endsWith(".pdf")) {
 
             throw new RuntimeException(
-                    "Unsupported file type"
+                    "Only PDF files are supported"
             );
+        }
+
+        String contentType =
+                file.getContentType();
+
+        if (contentType != null &&
+                !contentType.isBlank()) {
+
+            String normalizedType =
+                    contentType
+                            .split(";", 2)[0]
+                            .trim()
+                            .toLowerCase(Locale.ROOT);
+
+            if (!ALLOWED_TYPES.contains(
+                    normalizedType
+            )) {
+
+                throw new RuntimeException(
+                        "Unsupported file type. Please upload a PDF file."
+                );
+            }
         }
     }
 }

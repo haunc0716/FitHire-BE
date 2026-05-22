@@ -24,7 +24,16 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration
-@EnableConfigurationProperties({AuthProperties.class, CorsProperties.class, MailProperties.class, CvGeminiProperties.class})
+@EnableConfigurationProperties({
+        AuthProperties.class,
+        CorsProperties.class,
+        MailProperties.class,
+        CvAiProperties.class,
+        CvGeminiProperties.class,
+        InterviewAiProperties.class,
+        InterviewOpenAiProperties.class,
+        InterviewVoiceProperties.class
+})
 public class SecurityConfig {
 
     @Bean

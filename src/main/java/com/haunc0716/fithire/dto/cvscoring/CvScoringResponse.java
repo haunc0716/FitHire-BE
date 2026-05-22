@@ -12,7 +12,23 @@ public class CvScoringResponse {
 
     private UUID sessionId;
 
+    private Integer totalScore;
+
     private Integer overallScore;
+
+    private Integer formatScore;
+
+    private Integer keywordScore;
+
+    private Integer contentScore;
+
+    private Integer sectionScore;
+
+    private List<String> missingKeywords;
+
+    private List<String> missingSections;
+
+    private List<String> detectedSkills;
 
     private List<CvScoringDetailResponse> details;
 
@@ -20,5 +36,8 @@ public class CvScoringResponse {
 
     private List<String> weaknesses;
 
+    private List<String> suggestions;
+
+    // Backward-compatible alias for previous frontend.
     private List<String> improvements;
 }
