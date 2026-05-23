@@ -4,6 +4,7 @@ import com.haunc0716.fithire.dto.common.response.ApiErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.stream.Collectors;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -19,13 +20,18 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException ex,
             HttpServletRequest request
     ) {
+
         String message = ex.getBindingResult()
                 .getFieldErrors()
                 .stream()
                 .map(FieldError::getDefaultMessage)
                 .collect(Collectors.joining(", "));
 
-        return build(HttpStatus.BAD_REQUEST, message, request.getRequestURI());
+        return build(
+                HttpStatus.BAD_REQUEST,
+                message,
+                request.getRequestURI()
+        );
     }
 
     @ExceptionHandler(ForbiddenAccountException.class)
@@ -33,7 +39,12 @@ public class GlobalExceptionHandler {
             ForbiddenAccountException ex,
             HttpServletRequest request
     ) {
-        return build(HttpStatus.FORBIDDEN, ex.getMessage(), request.getRequestURI());
+
+        return build(
+                HttpStatus.FORBIDDEN,
+                ex.getMessage(),
+                request.getRequestURI()
+        );
     }
 
     @ExceptionHandler(UnauthorizedException.class)
@@ -41,7 +52,12 @@ public class GlobalExceptionHandler {
             UnauthorizedException ex,
             HttpServletRequest request
     ) {
-        return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), request.getRequestURI());
+
+        return build(
+                HttpStatus.UNAUTHORIZED,
+                ex.getMessage(),
+                request.getRequestURI()
+        );
     }
 
     @ExceptionHandler(ApiException.class)
@@ -49,7 +65,12 @@ public class GlobalExceptionHandler {
             ApiException ex,
             HttpServletRequest request
     ) {
-        return build(ex.getStatus(), ex.getMessage(), request.getRequestURI());
+
+        return build(
+                ex.getStatus(),
+                ex.getMessage(),
+                request.getRequestURI()
+        );
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -57,7 +78,25 @@ public class GlobalExceptionHandler {
             IllegalArgumentException ex,
             HttpServletRequest request
     ) {
-        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request.getRequestURI());
+
+        return build(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<ApiErrorResponse> handleRuntime(
+            RuntimeException ex,
+            HttpServletRequest request
+    ) {
+
+        return build(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage(),
+                request.getRequestURI()
+        );
     }
 
     @ExceptionHandler(Exception.class)
@@ -65,10 +104,22 @@ public class GlobalExceptionHandler {
             Exception ex,
             HttpServletRequest request
     ) {
-        return build(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error.", request.getRequestURI());
+
+        ex.printStackTrace();
+
+        return build(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Internal server error",
+                request.getRequestURI()
+        );
     }
 
-    private ResponseEntity<ApiErrorResponse> build(HttpStatus status, String message, String path) {
+    private ResponseEntity<ApiErrorResponse> build(
+            HttpStatus status,
+            String message,
+            String path
+    ) {
+
         ApiErrorResponse body = new ApiErrorResponse(
                 Instant.now(),
                 status.value(),
@@ -76,6 +127,9 @@ public class GlobalExceptionHandler {
                 message,
                 path
         );
-        return ResponseEntity.status(status).body(body);
+
+        return ResponseEntity
+                .status(status)
+                .body(body);
     }
 }

@@ -1,0 +1,36 @@
+package com.haunc0716.fithire.entity;
+
+import com.haunc0716.fithire.enums.CvScoringStatus;
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
+@Entity
+@Table(name = "cv_scoring_sessions")
+public class CvScoringSession extends BaseEntity {
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private User user;
+
+    private String originalFileName;
+
+    private String fileType;
+
+    @Column(columnDefinition = "TEXT")
+    private String extractedText;
+
+    private Integer overallScore;
+
+    private String aiProvider;
+
+    private String aiModel;
+
+    @Enumerated(EnumType.STRING)
+    private CvScoringStatus status;
+
+    @Column(columnDefinition = "TEXT")
+    private String errorMessage;
+}

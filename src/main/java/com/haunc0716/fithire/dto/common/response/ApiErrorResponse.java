@@ -1,7 +1,9 @@
 package com.haunc0716.fithire.dto.common.response;
 
-import java.time.Instant;
+import lombok.Builder;
 
+import java.time.Instant;
+@Builder
 public record ApiErrorResponse(
         Instant timestamp,
         int status,

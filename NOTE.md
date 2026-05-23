@@ -321,7 +321,7 @@ UserController.java
 ## Giai đoạn 3
 
 * CV Analysis API
-* Mock Interview API
+* API Phỏng vấn mô phỏng
 
 ## Giai đoạn 4
 
@@ -394,3 +394,4 @@ Backend FitHire sẽ theo:
 * `GET /api/admin/payments/{id}`
 * `POST /api/admin/payments/{paymentId}/success`
 * `POST /api/admin/payments/{paymentId}/failed`
+

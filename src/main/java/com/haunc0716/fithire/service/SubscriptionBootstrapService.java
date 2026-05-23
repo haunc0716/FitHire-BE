@@ -52,10 +52,10 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
 
     private Map<FeatureCode, Feature> upsertFeatures() {
         List<FeatureSeed> seeds = List.of(
-                new FeatureSeed(FeatureCode.CV_SCORING, "Scan CV", "Danh gia CV va goi y cai thien."),
-                new FeatureSeed(FeatureCode.MOCK_INTERVIEW, "Mock Interview", "Phong van gia lap bang text va voice."),
-                new FeatureSeed(FeatureCode.CV_GENERATION, "CV Generation", "Tao CV theo mau ho tro boi AI."),
-                new FeatureSeed(FeatureCode.CULTURE_FIT, "Culture Fit", "Phan tich do phu hop van hoa doanh nghiep.")
+                new FeatureSeed(FeatureCode.CV_SCORING, "Quét CV", "Đánh giá CV và gợi ý cải thiện."),
+                new FeatureSeed(FeatureCode.MOCK_INTERVIEW, "Phỏng vấn mô phỏng", "Phỏng vấn giả lập bằng văn bản và giọng nói."),
+                new FeatureSeed(FeatureCode.CV_GENERATION, "Tạo CV", "Tạo CV theo mẫu với hỗ trợ từ AI."),
+                new FeatureSeed(FeatureCode.CULTURE_FIT, "Độ phù hợp văn hóa", "Phân tích độ phù hợp với văn hóa doanh nghiệp.")
         );
 
         Map<FeatureCode, Feature> map = new HashMap<>();
@@ -78,8 +78,8 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
         List<SubscriptionSeed> seeds = List.of(
                 new SubscriptionSeed(
                         FREE_PLAN_CODE,
-                        "Free",
-                        "Trai nghiem nen tang, khong can the ngan hang.",
+                        "Miễn phí",
+                        "Trải nghiệm nền tảng, không cần thẻ ngân hàng.",
                         0L,
                         null,
                         null,
@@ -88,13 +88,13 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
                         null,
                         SubscriptionStatus.ACTIVE,
                         1,
-                        "Mien phi",
+                        "Miễn phí",
                         false
                 ),
                 new SubscriptionSeed(
                         PAY_PER_USE_PLAN_CODE,
-                        "Luot le",
-                        "Tra tung buoi, khong can dang ky.",
+                        "Lượt lẻ",
+                        "Trả theo từng buổi, không cần đăng ký.",
                         29000L,
                         29000L,
                         3,
@@ -103,13 +103,13 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
                         null,
                         SubscriptionStatus.ACTIVE,
                         2,
-                        "Beta 29k",
+                        "Gói 29k",
                         false
                 ),
                 new SubscriptionSeed(
                         PLUS_PLAN_CODE,
                         "Plus",
-                        "Chat luong vuot troi, hieu qua on dinh cho nguoi dung tich cuc.",
+                        "Chất lượng vượt trội, hiệu quả ổn định cho người dùng tích cực.",
                         129000L,
                         null,
                         null,
@@ -118,13 +118,13 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
                         30,
                         SubscriptionStatus.ACTIVE,
                         3,
-                        "Pho bien",
+                        "Phổ biến",
                         false
                 ),
                 new SubscriptionSeed(
                         PRO_PLAN_CODE,
                         "Pro",
-                        "Trai nghiem cao cap nhat voi GPT-4o intelligence khong gioi han.",
+                        "Trải nghiệm cao cấp nhất với GPT-4o intelligence không giới hạn.",
                         349000L,
                         null,
                         null,
@@ -133,7 +133,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
                         30,
                         SubscriptionStatus.ACTIVE,
                         4,
-                        "Khuyen nghi",
+                        "Khuyên dùng",
                         true
                 )
         );
@@ -234,4 +234,3 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
     ) {
     }
 }
-
