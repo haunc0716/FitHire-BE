@@ -177,6 +177,25 @@ public class InterviewSessionServiceImpl
     }
 
     @Override
+    public MockInterviewSession cancelSession(
+            MockInterviewSession session,
+            String reason
+    ) {
+
+        session.setStatus(
+                MockInterviewStatus.CANCELLED
+        );
+        session.setCompletedAt(
+                LocalDateTime.now()
+        );
+        session.setErrorMessage(
+                normalizeText(reason)
+        );
+
+        return sessionRepository.save(session);
+    }
+
+    @Override
     public Page<MockInterviewSession> getHistory(
             Long userId,
             Pageable pageable

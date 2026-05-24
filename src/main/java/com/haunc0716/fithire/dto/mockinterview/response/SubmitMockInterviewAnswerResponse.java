@@ -18,10 +18,11 @@ public class SubmitMockInterviewAnswerResponse {
 
     private Integer targetQuestionCount;
 
+    private String submittedAnswerText;
+
     private MockInterviewAnswerEvaluationResponse evaluation;
 
     private MockInterviewQuestionResponse nextQuestion;
 
     private MockInterviewFinalReportResponse finalReport;
 }
-

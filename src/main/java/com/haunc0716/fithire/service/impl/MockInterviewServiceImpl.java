@@ -248,6 +248,9 @@ public class MockInterviewServiceImpl
                     .targetQuestionCount(
                             completed.getTargetQuestionCount()
                     )
+                    .submittedAnswerText(
+                            savedAnswer.getAnswerText()
+                    )
                     .evaluation(
                             toEvaluationResponse(evaluation)
                     )
@@ -299,6 +302,9 @@ public class MockInterviewServiceImpl
                 )
                 .targetQuestionCount(
                         session.getTargetQuestionCount()
+                )
+                .submittedAnswerText(
+                        savedAnswer.getAnswerText()
                 )
                 .evaluation(
                         toEvaluationResponse(evaluation)
@@ -394,6 +400,51 @@ public class MockInterviewServiceImpl
                 )
                 .finalReport(
                         toFinalReportResponse(finalReport)
+                )
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public CancelMockInterviewResponse cancelSession(
+            Long userId,
+            UUID sessionId
+    ) {
+
+        MockInterviewSession session =
+                interviewSessionService
+                        .getOwnedSession(
+                                userId,
+                                sessionId
+                        );
+
+        if (session.getStatus() != MockInterviewStatus.IN_PROGRESS) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Only in-progress sessions can be cancelled."
+            );
+        }
+
+        MockInterviewSession cancelled =
+                interviewSessionService
+                        .cancelSession(
+                                session,
+                                "Cancelled by user."
+                        );
+
+        return CancelMockInterviewResponse
+                .builder()
+                .sessionId(
+                        cancelled.getId()
+                )
+                .status(
+                        cancelled.getStatus()
+                )
+                .answeredQuestionCount(
+                        cancelled.getAnsweredQuestionCount()
+                )
+                .targetQuestionCount(
+                        cancelled.getTargetQuestionCount()
                 )
                 .build();
     }

@@ -26,6 +26,11 @@ public interface MockInterviewService {
             UUID sessionId
     );
 
+    CancelMockInterviewResponse cancelSession(
+            Long userId,
+            UUID sessionId
+    );
+
     Page<MockInterviewHistoryItemResponse> getHistory(
             Long userId,
             Pageable pageable
@@ -36,4 +41,3 @@ public interface MockInterviewService {
             UUID sessionId
     );
 }
-
