@@ -66,12 +66,25 @@ public class CvScoringServiceImpl
 
         User user = userService.getActiveUserOrThrow(userId);
 
-        String extractedText = cvTextExtractorService.extractText(file);
+        String extractedText = sanitizeForPersistence(
+                cvTextExtractorService.extractText(file)
+        );
+
+        if (extractedText.isBlank()) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Cannot extract readable text from CV."
+            );
+        }
 
         CvScoringSession session = new CvScoringSession();
         session.setUser(user);
-        session.setOriginalFileName(file.getOriginalFilename());
-        session.setFileType(file.getContentType());
+        session.setOriginalFileName(
+                sanitizeForPersistence(file.getOriginalFilename())
+        );
+        session.setFileType(
+                sanitizeForPersistence(file.getContentType())
+        );
         session.setExtractedText(extractedText);
         session.setAiProvider(interviewAiClient.provider());
         session.setAiModel(interviewAiClient.model());
@@ -113,7 +126,9 @@ public class CvScoringServiceImpl
 
         } catch (Exception exception) {
             session.setStatus(CvScoringStatus.FAILED);
-            session.setErrorMessage(exception.getMessage());
+            session.setErrorMessage(
+                    sanitizeForPersistence(exception.getMessage())
+            );
             sessionRepository.save(session);
             throw exception;
         }
@@ -327,8 +342,8 @@ public class CvScoringServiceImpl
         detail.setCriteriaKey(criteriaKey);
         detail.setCriteriaName(criteriaName);
         detail.setScore(score);
-        detail.setFeedback(feedback);
-        detail.setSuggestion(suggestion);
+        detail.setFeedback(sanitizeForPersistence(feedback));
+        detail.setSuggestion(sanitizeForPersistence(suggestion));
         detailRepository.save(detail);
 
         return CvScoringDetailResponse.builder()
@@ -381,7 +396,9 @@ public class CvScoringServiceImpl
             CvScoringFeedback feedback = new CvScoringFeedback();
             feedback.setSession(session);
             feedback.setFeedbackType(type);
-            feedback.setContent(item.trim());
+            feedback.setContent(
+                    sanitizeForPersistence(item.trim())
+            );
             feedbackRepository.save(feedback);
         }
     }
@@ -467,6 +484,7 @@ public class CvScoringServiceImpl
                 .stream()
                 .filter(Objects::nonNull)
                 .map(String::trim)
+                .map(this::sanitizeForPersistence)
                 .filter(item -> !item.isBlank())
                 .toList();
 
@@ -475,6 +493,48 @@ public class CvScoringServiceImpl
         }
 
         return String.join(LIST_SEPARATOR, safeValues);
+    }
+
+    private String sanitizeForPersistence(
+            String value
+    ) {
+
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+
+        String withoutNullBytes =
+                value.replace("\u0000", "");
+
+        StringBuilder sanitized =
+                new StringBuilder(withoutNullBytes.length());
+
+        for (int index = 0; index < withoutNullBytes.length(); index++) {
+            char current = withoutNullBytes.charAt(index);
+
+            if (Character.isHighSurrogate(current)) {
+                if (index + 1 < withoutNullBytes.length() &&
+                        Character.isLowSurrogate(withoutNullBytes.charAt(index + 1))) {
+                    sanitized.append(current);
+                    sanitized.append(withoutNullBytes.charAt(index + 1));
+                    index++;
+                }
+                continue;
+            }
+
+            if (Character.isLowSurrogate(current)) {
+                continue;
+            }
+
+            if (!Character.isISOControl(current) ||
+                    current == '\n' ||
+                    current == '\r' ||
+                    current == '\t') {
+                sanitized.append(current);
+            }
+        }
+
+        return sanitized.toString();
     }
 
     private String buildFormatFeedback(
