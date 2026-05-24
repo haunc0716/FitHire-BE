@@ -59,6 +59,28 @@ public class Payment {
     @Column(name = "provider_transaction_id", length = 120)
     private String providerTransactionId;
 
+    @Column(name = "order_code")
+    private Long orderCode;
+
+    @Column(name = "checkout_url", length = 500)
+    private String checkoutUrl;
+
+    @Column(name = "qr_url", length = 500)
+    private String qrUrl;
+
+    @Column(name = "bank_name", length = 100)
+    private String bankName;
+
+    @Column(name = "account_name", length = 100)
+    private String accountName;
+
+    @Column(name = "account_number", length = 50)
+    private String accountNumber;
+
+    @Column(name = "transfer_content", length = 100)
+    private String transferContent;
+
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private PaymentStatus status;

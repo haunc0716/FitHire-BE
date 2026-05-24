@@ -30,6 +30,12 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import vn.payos.model.v2.paymentRequests.CreatePaymentLinkRequest;
+import vn.payos.model.v2.paymentRequests.CreatePaymentLinkResponse;
+import vn.payos.model.v2.paymentRequests.PaymentLinkItem;
+
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,11 +43,21 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SubscriptionService {
 
+    @Value("${app.payments.provider:PAYOS}")
+    private String paymentProviderConfig;
+
+    @Value("${app.payos.return-url}")
+    private String payosReturnUrl;
+
+    @Value("${app.payos.cancel-url}")
+    private String payosCancelUrl;
+
     private final SubscriptionRepository subscriptionRepository;
     private final SubscriptionFeatureRepository subscriptionFeatureRepository;
     private final UserSubscriptionRepository userSubscriptionRepository;
     private final PaymentRepository paymentRepository;
     private final UserService userService;
+    private final PayOSService payOSService;
 
     @Transactional(readOnly = true)
     public List<SubscriptionPlanResponse> getActivePlans() {
@@ -145,6 +161,17 @@ public class SubscriptionService {
 
         Instant now = Instant.now();
         boolean autoRenew = Boolean.TRUE.equals(request.autoRenew()) && subscription.getBillingType() == BillingType.RECURRING;
+
+        if (subscription.getBillingType() != BillingType.FREE) {
+            paymentRepository.findTopByUser_IdAndStatusOrderByCreatedAtDesc(userId, PaymentStatus.PENDING)
+                    .ifPresent(existingPayment -> {
+                        throw new ApiException(
+                                HttpStatus.CONFLICT,
+                                "Bạn đang có một đơn thanh toán chờ xử lý. Vui lòng quay lại thanh toán đơn cũ."
+                        );
+                    });
+        }
+
         UserSubscription userSubscription = UserSubscription.builder()
                 .user(user)
                 .subscription(subscription)
@@ -157,22 +184,74 @@ public class SubscriptionService {
 
         long amount = resolveCheckoutAmount(subscription);
         boolean isFreePlan = subscription.getBillingType() == BillingType.FREE;
+        
+        PaymentProvider provider = isFreePlan ? PaymentProvider.MANUAL : resolvePaymentProvider();
+
         Payment payment = Payment.builder()
                 .user(user)
                 .userSubscription(userSubscription)
                 .amount(amount)
                 .currency(subscription.getCurrency())
-                .provider(isFreePlan ? PaymentProvider.MANUAL : PaymentProvider.TEST)
-                .providerTransactionId(isFreePlan ? "FREE-" + UUID.randomUUID() : null)
+                .provider(provider)
                 .status(isFreePlan ? PaymentStatus.SUCCESS : PaymentStatus.PENDING)
                 .paidAt(isFreePlan ? now : null)
                 .build();
         payment = paymentRepository.save(payment);
 
+        if (provider == PaymentProvider.PAYOS && !isFreePlan) {
+            try {
+                // orderCode must be a number. Use timestamp + ID to ensure uniqueness and fit in Long
+                long orderCode = Long.parseLong(String.format("%d%03d", System.currentTimeMillis() / 1000, payment.getId() % 1000));
+                
+                String description = buildPayOsDescription(subscription.getCode());
+                
+                PaymentLinkItem item = PaymentLinkItem.builder()
+                        .name(subscription.getName())
+                        .quantity(1)
+                        .price(amount)
+                        .build();
+                
+                CreatePaymentLinkRequest paymentData = CreatePaymentLinkRequest.builder()
+                        .orderCode(orderCode)
+                        .amount(amount)
+                        .description(description)
+                        .returnUrl(payosReturnUrl)
+                        .cancelUrl(payosCancelUrl)
+                        .items(List.of(item))
+                        .build();
+
+
+                
+                CreatePaymentLinkResponse data = payOSService.getPayOS().paymentRequests().create(paymentData);
+
+                payment.setOrderCode(orderCode);
+                payment.setCheckoutUrl(data.getCheckoutUrl());
+                payment.setProviderTransactionId(data.getPaymentLinkId());
+                payment.setQrUrl(data.getQrCode());
+                payment.setAccountNumber(data.getAccountNumber());
+                payment.setAccountName(data.getAccountName());
+                payment.setBankName("MB Bank"); // PayOS usually uses MB Bank, or we can resolve from BIN if needed
+                payment.setTransferContent(description);
+                payment = paymentRepository.save(payment);
+            } catch (Exception e) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to create PayOS payment link: " + e.getMessage());
+            }
+        } else if (provider == PaymentProvider.TEST && !isFreePlan) {
+            // Mock transaction ID for TEST provider
+            payment.setProviderTransactionId("TEST-" + UUID.randomUUID());
+            payment = paymentRepository.save(payment);
+        }
+
         return new CheckoutResponse(
-                SubscriptionMapper.toUserSubscriptionResponse(userSubscription),
-                SubscriptionMapper.toPaymentResponse(payment)
+                payment.getId(),
+                userSubscription.getId(),
+                payment.getOrderCode(),
+                payment.getCheckoutUrl(),
+                payment.getStatus(),
+                payment.getAmount(),
+                payment.getCreatedAt()
         );
+
     }
 
     @Transactional(readOnly = true)
@@ -272,6 +351,20 @@ public class SubscriptionService {
         return subscription.getPrice();
     }
 
+    private PaymentProvider resolvePaymentProvider() {
+        try {
+            return PaymentProvider.valueOf(paymentProviderConfig.trim().toUpperCase(Locale.ROOT));
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid payment provider configuration: " + paymentProviderConfig);
+        }
+    }
+
+    private String buildPayOsDescription(String subscriptionCode) {
+        String normalizedCode = subscriptionCode == null ? "PLAN" : subscriptionCode.trim().toUpperCase(Locale.ROOT);
+        String description = "FITHIRE " + normalizedCode;
+        return description.length() > 25 ? description.substring(0, 25) : description;
+    }
+
     private void hydrateRelations(List<UserSubscription> userSubscriptions) {
         userSubscriptions.forEach(item -> {
             item.getSubscription().getCode();
@@ -284,5 +377,18 @@ public class SubscriptionService {
             item.getUserSubscription().getId();
             item.getUser().getId();
         });
+    }
+
+    private void cancelExistingPendingCheckouts(Long userId) {
+        List<Payment> pendingPayments = paymentRepository.findAllByUser_IdAndStatus(userId, PaymentStatus.PENDING);
+        for (Payment payment : pendingPayments) {
+            payment.setStatus(PaymentStatus.CANCELLED);
+            UserSubscription userSub = payment.getUserSubscription();
+            if (userSub != null && userSub.getStatus() == UserSubscriptionStatus.PENDING) {
+                userSub.setStatus(UserSubscriptionStatus.CANCELLED);
+                userSubscriptionRepository.save(userSub);
+            }
+            paymentRepository.save(payment);
+        }
     }
 }

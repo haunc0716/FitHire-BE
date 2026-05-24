@@ -51,16 +51,23 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public GoogleLoginResult handleGoogleLogin(GoogleUserInfo googleUserInfo) {
         String normalizedEmail = normalizeEmail(googleUserInfo.email());
+        String googleId = googleUserInfo.googleId();
+
+        Optional<User> existingUser = userRepository.findByGoogleId(googleId);
+        if (existingUser.isEmpty()) {
+            existingUser = userRepository.findByEmailIgnoreCase(normalizedEmail);
+        }
 
         User user;
         String generatedPassword = null;
+        boolean isNewUser = false;
 
-        Optional<User> existingUser = userRepository.findByEmailIgnoreCase(normalizedEmail);
         if (existingUser.isPresent()) {
             user = updateExistingUser(existingUser.get(), googleUserInfo);
         } else {
             generatedPassword = generateRandomPassword();
             user = createNewUser(googleUserInfo, normalizedEmail, generatedPassword);
+            isNewUser = true;
         }
 
         validateNotBlockedOrInactive(user);
@@ -68,8 +75,9 @@ public class UserServiceImpl implements UserService {
         user.setLastLoginAt(Instant.now());
 
         User savedUser = userRepository.save(user);
-        return new GoogleLoginResult(savedUser, generatedPassword);
+        return new GoogleLoginResult(savedUser, generatedPassword, isNewUser);
     }
+
 
     @Override
     @Transactional
