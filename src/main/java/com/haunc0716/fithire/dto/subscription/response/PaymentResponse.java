@@ -13,7 +13,17 @@ public record PaymentResponse(
         String providerTransactionId,
         PaymentStatus status,
         Instant paidAt,
-        Instant createdAt
+        Instant createdAt,
+        Long orderCode,
+        String checkoutUrl,
+        String qrUrl,
+        String bankName,
+        String accountName,
+        String accountNumber,
+        String transferContent,
+        String planName,
+        String planCode
 ) {
+
 }
 
