@@ -31,9 +31,13 @@ public interface InterviewSessionService {
             InterviewFinalReport finalReport
     );
 
+    MockInterviewSession cancelSession(
+            MockInterviewSession session,
+            String reason
+    );
+
     Page<MockInterviewSession> getHistory(
             Long userId,
             Pageable pageable
     );
 }
-

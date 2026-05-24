@@ -5,6 +5,7 @@ import com.haunc0716.fithire.configuration.InterviewVoiceProperties;
 import com.haunc0716.fithire.dto.mockinterview.request.MockInterviewTextToSpeechRequest;
 import com.haunc0716.fithire.dto.mockinterview.request.StartMockInterviewRequest;
 import com.haunc0716.fithire.dto.mockinterview.request.SubmitMockInterviewAnswerRequest;
+import com.haunc0716.fithire.dto.mockinterview.response.CancelMockInterviewResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.CompleteMockInterviewResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.MockInterviewSessionDetailResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.MockInterviewHistoryItemResponse;
@@ -217,6 +218,21 @@ public class MockInterviewController {
 
         return ResponseEntity.ok(
                 mockInterviewService.completeSession(
+                        principal.userId(),
+                        sessionId
+                )
+        );
+    }
+
+    @PostMapping("/sessions/{sessionId}/cancel")
+    @Operation(summary = "Há»§y phiÃªn phá»ng váº¥n Ä‘ang diá»…n ra")
+    public ResponseEntity<CancelMockInterviewResponse> cancelSession(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID sessionId
+    ) {
+
+        return ResponseEntity.ok(
+                mockInterviewService.cancelSession(
                         principal.userId(),
                         sessionId
                 )
