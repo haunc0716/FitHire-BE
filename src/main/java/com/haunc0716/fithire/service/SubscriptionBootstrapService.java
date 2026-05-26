@@ -37,6 +37,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
     private final SubscriptionFeatureRepository subscriptionFeatureRepository;
     private final UserRepository userRepository;
     private final UserSubscriptionProvisioningService userSubscriptionProvisioningService;
+    private final SubscriptionService subscriptionService;
 
     @Override
     @Transactional
@@ -47,6 +48,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
 
         for (User user : userRepository.findAll()) {
             userSubscriptionProvisioningService.ensureDefaultFreeSubscription(user);
+            subscriptionService.expireOutdatedSubscriptions(user.getId());
         }
     }
 
@@ -86,6 +88,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
                         "VND",
                         BillingType.FREE,
                         null,
+                        0,
                         SubscriptionStatus.ACTIVE,
                         1,
                         "Miễn phí",
@@ -100,6 +103,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
                         3,
                         "VND",
                         BillingType.PAY_PER_USE,
+                        null,
                         null,
                         SubscriptionStatus.ACTIVE,
                         2,
@@ -116,6 +120,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
                         "VND",
                         BillingType.RECURRING,
                         30,
+                        1,
                         SubscriptionStatus.ACTIVE,
                         3,
                         "Phổ biến",
@@ -131,6 +136,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
                         "VND",
                         BillingType.RECURRING,
                         30,
+                        2,
                         SubscriptionStatus.ACTIVE,
                         4,
                         "Khuyên dùng",
@@ -152,6 +158,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
             subscription.setCurrency(seed.currency());
             subscription.setBillingType(seed.billingType());
             subscription.setDurationDays(seed.durationDays());
+            subscription.setTierLevel(seed.tierLevel());
             subscription.setStatus(seed.status());
             subscription.setDisplayOrder(seed.displayOrder());
             subscription.setBadgeLabel(seed.badgeLabel());
@@ -218,6 +225,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
             String currency,
             BillingType billingType,
             Integer durationDays,
+            Integer tierLevel,
             SubscriptionStatus status,
             Integer displayOrder,
             String badgeLabel,

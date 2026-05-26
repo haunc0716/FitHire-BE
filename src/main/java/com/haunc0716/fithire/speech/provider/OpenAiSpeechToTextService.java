@@ -8,6 +8,7 @@ import com.haunc0716.fithire.speech.exception.SpeechErrorCode;
 import com.haunc0716.fithire.speech.exception.SpeechException;
 import com.haunc0716.fithire.speech.service.SpeechToTextService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ByteArrayResource;
@@ -32,6 +33,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "ai.stt", name = "provider", havingValue = "openai", matchIfMissing = true)
 public class OpenAiSpeechToTextService implements SpeechToTextService {
@@ -75,11 +77,12 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
         }
 
         HttpHeaders fileHeaders = new HttpHeaders();
-        String contentType = audioFile.getContentType();
-        if (contentType == null || contentType.isBlank()) {
+        String rawContentType = audioFile.getContentType();
+        String normalizedContentType = normalizeContentType(rawContentType);
+        if (normalizedContentType == null) {
             fileHeaders.setContentType(MediaType.APPLICATION_OCTET_STREAM);
         } else {
-            fileHeaders.setContentType(MediaType.parseMediaType(contentType));
+            fileHeaders.setContentType(MediaType.parseMediaType(normalizedContentType));
         }
         body.add("file", new HttpEntity<>(resource, fileHeaders));
 
@@ -89,6 +92,19 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
 
         HttpEntity<MultiValueMap<String, Object>> entity = new HttpEntity<>(body, headers);
+
+        log.info(
+                "[STT_PROVIDER_REQUEST] provider={} endpoint={} model={} responseFormat={} language={} filename={} sizeBytes={} contentTypeRaw={} contentTypeNormalized={}",
+                speechToTextProperties.normalizedProvider(),
+                speechToTextProperties.getEndpoint(),
+                speechToTextProperties.getModel(),
+                speechToTextProperties.getResponseFormat(),
+                speechToTextProperties.getLanguage(),
+                resource.getFilename(),
+                fileBytes.length,
+                rawContentType,
+                normalizedContentType
+        );
 
         int maxAttempts = Math.max(1, speechToTextProperties.getMaxRetries() + 1);
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -134,12 +150,26 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
                         .confidence(readConfidence(root))
                         .build();
             } catch (HttpStatusCodeException ex) {
+                log.warn(
+                        "[STT_PROVIDER_HTTP_ERROR] attempt={} status={} endpoint={} body={}",
+                        attempt,
+                        ex.getStatusCode().value(),
+                        speechToTextProperties.getEndpoint(),
+                        preview(ex.getResponseBodyAsString(StandardCharsets.UTF_8))
+                );
                 if (attempt < maxAttempts && shouldRetry(ex.getStatusCode().value())) {
                     sleepBeforeRetry(attempt);
                     continue;
                 }
                 throw mapHttpException(ex);
             } catch (RestClientException ex) {
+                log.warn(
+                        "[STT_PROVIDER_CLIENT_ERROR] attempt={} endpoint={} message={}",
+                        attempt,
+                        speechToTextProperties.getEndpoint(),
+                        ex.getMessage(),
+                        ex
+                );
                 if (attempt < maxAttempts) {
                     sleepBeforeRetry(attempt);
                     continue;
@@ -148,6 +178,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
             } catch (SpeechException ex) {
                 throw ex;
             } catch (Exception ex) {
+                log.error("[STT_PROVIDER_UNEXPECTED_ERROR] endpoint={}", speechToTextProperties.getEndpoint(), ex);
                 throw new SpeechException(
                         HttpStatus.BAD_GATEWAY,
                         SpeechErrorCode.STT_PROVIDER_ERROR,
@@ -360,5 +391,27 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
         }
 
         return false;
+    }
+
+    private String normalizeContentType(String contentType) {
+        if (contentType == null || contentType.isBlank()) {
+            return null;
+        }
+
+        String baseType = contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        return baseType.isBlank() ? null : baseType;
+    }
+
+    private String preview(String text) {
+        if (text == null) {
+            return "";
+        }
+
+        String normalized = text.replaceAll("\\s+", " ").trim();
+        int maxLength = 500;
+        if (normalized.length() <= maxLength) {
+            return normalized;
+        }
+        return normalized.substring(0, maxLength) + "...";
     }
 }
