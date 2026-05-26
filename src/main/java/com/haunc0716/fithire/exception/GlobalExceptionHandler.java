@@ -60,6 +60,20 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(VoiceServiceException.class)
+    public ResponseEntity<ApiErrorResponse> handleVoiceServiceException(
+            VoiceServiceException ex,
+            HttpServletRequest request
+    ) {
+
+        return build(
+                ex.getStatus(),
+                ex.getMessage(),
+                request.getRequestURI(),
+                ex.getCode().name()
+        );
+    }
+
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(
             ApiException ex,
@@ -119,13 +133,23 @@ public class GlobalExceptionHandler {
             String message,
             String path
     ) {
+        return build(status, message, path, null);
+    }
+
+    private ResponseEntity<ApiErrorResponse> build(
+            HttpStatus status,
+            String message,
+            String path,
+            String code
+    ) {
 
         ApiErrorResponse body = new ApiErrorResponse(
                 Instant.now(),
                 status.value(),
                 status.getReasonPhrase(),
                 message,
-                path
+                path,
+                code
         );
 
         return ResponseEntity

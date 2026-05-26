@@ -24,6 +24,12 @@ public class CvScoringResponse {
 
     private Integer sectionScore;
 
+    private String detectedDomain;
+
+    private Double domainConfidence;
+
+    private String appliedRubric;
+
     private List<String> missingKeywords;
 
     private List<String> missingSections;

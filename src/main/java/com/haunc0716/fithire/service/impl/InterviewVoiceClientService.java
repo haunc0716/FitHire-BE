@@ -3,18 +3,11 @@ package com.haunc0716.fithire.service.impl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.haunc0716.fithire.configuration.InterviewVoiceProperties;
-import com.haunc0716.fithire.exception.ApiException;
-import com.haunc0716.fithire.service.SpeechToTextService;
+import com.haunc0716.fithire.exception.VoiceErrorCode;
+import com.haunc0716.fithire.exception.VoiceServiceException;
 import com.haunc0716.fithire.service.TextToSpeechService;
-import com.haunc0716.fithire.service.mockinterview.model.VoiceTranscriptionResult;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -22,17 +15,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 @RequiredArgsConstructor
-public class InterviewVoiceClientService
-        implements SpeechToTextService, TextToSpeechService {
+public class InterviewVoiceClientService implements TextToSpeechService {
 
     @Qualifier("voiceRestTemplate")
     private final RestTemplate voiceRestTemplate;
@@ -41,157 +37,25 @@ public class InterviewVoiceClientService
     private final AtomicLong nextAllowedRequestAtMs = new AtomicLong(0);
 
     @Override
-    public VoiceTranscriptionResult transcribe(
-            MultipartFile file
-    ) {
-
-        ensureVoiceFeatureReady();
-
-        if (file == null || file.isEmpty()) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "File audio là bắt buộc."
-            );
-        }
-
-        enforceRateLimit();
-
-        ByteArrayResource resource;
-        try {
-            byte[] bytes = file.getBytes();
-            resource = new ByteArrayResource(bytes) {
-                @Override
-                public String getFilename() {
-                    String original = file.getOriginalFilename();
-                    return original == null || original.isBlank()
-                            ? "audio.webm"
-                            : original;
-                }
-            };
-        } catch (Exception ex) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "Không thể đọc file audio đã tải lên."
-            );
-        }
-
-        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("model", interviewVoiceProperties.getTranscribeModel());
-        body.add("response_format", interviewVoiceProperties.getTranscribeResponseFormat());
-
-        String language = interviewVoiceProperties.getTranscribeLanguage();
-        if (language != null && !language.isBlank()) {
-            body.add("language", language);
-        }
-
-        HttpHeaders fileHeaders = new HttpHeaders();
-        String contentType = file.getContentType();
-        if (contentType == null || contentType.isBlank()) {
-            fileHeaders.setContentType(MediaType.APPLICATION_OCTET_STREAM);
-        } else {
-            fileHeaders.setContentType(MediaType.parseMediaType(contentType));
-        }
-        body.add("file", new HttpEntity<>(resource, fileHeaders));
-
-        HttpHeaders headers = buildAuthorizationHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-
-        HttpEntity<MultiValueMap<String, Object>> entity = new HttpEntity<>(body, headers);
-
-        int maxAttempts = Math.max(1, interviewVoiceProperties.getMaxRetries() + 1);
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            try {
-                ResponseEntity<String> response = voiceRestTemplate.exchange(
-                        interviewVoiceProperties.getTranscribeEndpoint(),
-                        HttpMethod.POST,
-                        entity,
-                        String.class
-                );
-
-                String rawBody = response.getBody();
-                if (rawBody == null || rawBody.isBlank()) {
-                    throw new ApiException(
-                            HttpStatus.BAD_GATEWAY,
-                            "Nhà cung cấp STT trả về phản hồi rỗng."
-                    );
-                }
-
-                JsonNode root = objectMapper.readTree(rawBody);
-                String transcript = root.path("text").asText("").trim();
-
-                if (transcript.isBlank()) {
-                    throw new ApiException(
-                            HttpStatus.BAD_GATEWAY,
-                            "Nhà cung cấp STT trả về transcript rỗng."
-                    );
-                }
-
-                return new VoiceTranscriptionResult(
-                        transcript,
-                        readConfidence(root),
-                        interviewVoiceProperties.getProvider().trim().toUpperCase(Locale.ROOT),
-                        interviewVoiceProperties.getTranscribeModel()
-                );
-            } catch (HttpStatusCodeException ex) {
-                if (attempt < maxAttempts && shouldRetry(ex.getStatusCode().value())) {
-                    sleepBeforeRetry(attempt);
-                    continue;
-                }
-
-                throw buildVoiceApiException(
-                        ex,
-                        "STT"
-                );
-            } catch (RestClientException ex) {
-                if (attempt < maxAttempts) {
-                    sleepBeforeRetry(attempt);
-                    continue;
-                }
-
-                throw new ApiException(
-                        HttpStatus.BAD_GATEWAY,
-                        "Không thể kết nối đến dịch vụ STT: " + ex.getMessage()
-                );
-            } catch (RuntimeException ex) {
-                throw ex;
-            } catch (Exception ex) {
-                throw new ApiException(
-                        HttpStatus.BAD_GATEWAY,
-                        "Không thể phân tích phản hồi STT."
-                );
-            }
-        }
-
-        throw new ApiException(
-                HttpStatus.BAD_GATEWAY,
-                "Yêu cầu STT thất bại."
-        );
-    }
-
-    @Override
-    public byte[] generateSpeech(
-            String text,
-            String voice
-    ) {
-
+    public byte[] generateSpeech(String text, String voice) {
         ensureVoiceFeatureReady();
 
         if (text == null || text.isBlank()) {
-            throw new ApiException(
+            throw new VoiceServiceException(
                     HttpStatus.BAD_REQUEST,
-                    "Văn bản đầu vào cho TTS là bắt buộc."
+                    VoiceErrorCode.TTS_REQUEST_INVALID,
+                    "Van ban dau vao cho TTS la bat buoc."
             );
         }
 
         String normalizedText = text.trim();
         if (normalizedText.length() > interviewVoiceProperties.getMaxInputTextLength()) {
-            throw new ApiException(
+            throw new VoiceServiceException(
                     HttpStatus.BAD_REQUEST,
-                    "Văn bản quá dài cho TTS."
+                    VoiceErrorCode.TTS_REQUEST_INVALID,
+                    "Van ban qua dai cho TTS."
             );
         }
-
-        enforceRateLimit();
 
         Map<String, Object> payload = Map.of(
                 "model", interviewVoiceProperties.getSpeakModel(),
@@ -208,6 +72,8 @@ public class InterviewVoiceClientService
 
         int maxAttempts = Math.max(1, interviewVoiceProperties.getMaxRetries() + 1);
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            enforceRateLimit();
+
             try {
                 ResponseEntity<byte[]> response = voiceRestTemplate.exchange(
                         interviewVoiceProperties.getSpeakEndpoint(),
@@ -218,9 +84,10 @@ public class InterviewVoiceClientService
 
                 byte[] audioBytes = response.getBody();
                 if (audioBytes == null || audioBytes.length == 0) {
-                    throw new ApiException(
+                    throw new VoiceServiceException(
                             HttpStatus.BAD_GATEWAY,
-                            "Nhà cung cấp TTS trả về audio rỗng."
+                            VoiceErrorCode.TTS_RESPONSE_INVALID,
+                            "Nha cung cap TTS tra ve audio rong."
                     );
                 }
 
@@ -231,42 +98,39 @@ public class InterviewVoiceClientService
                     continue;
                 }
 
-                throw buildVoiceApiException(
-                        ex,
-                        "TTS"
-                );
+                throw buildVoiceApiException(ex);
             } catch (RestClientException ex) {
                 if (attempt < maxAttempts) {
                     sleepBeforeRetry(attempt);
                     continue;
                 }
 
-                throw new ApiException(
-                        HttpStatus.BAD_GATEWAY,
-                        "Không thể kết nối đến dịch vụ TTS: " + ex.getMessage()
-                );
+                throw buildVoiceClientException(ex);
             }
         }
 
-        throw new ApiException(
-                HttpStatus.BAD_GATEWAY,
-                "Yêu cầu TTS thất bại."
+        throw new VoiceServiceException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                VoiceErrorCode.TTS_PROVIDER_UNAVAILABLE,
+                "Yeu cau TTS that bai."
         );
     }
 
     private void ensureVoiceFeatureReady() {
         if (!interviewVoiceProperties.isEnabled()) {
-            throw new ApiException(
+            throw new VoiceServiceException(
                     HttpStatus.BAD_REQUEST,
-                    "Tính năng giọng nói đang bị tắt."
+                    VoiceErrorCode.VOICE_CONFIG_INVALID,
+                    "Tinh nang giong noi dang bi tat."
             );
         }
 
         String apiKey = interviewVoiceProperties.getApiKey();
         if (apiKey == null || apiKey.isBlank()) {
-            throw new ApiException(
+            throw new VoiceServiceException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Chưa cấu hình API key cho tính năng giọng nói."
+                    VoiceErrorCode.VOICE_CONFIG_INVALID,
+                    "Chua cau hinh API key cho TTS."
             );
         }
     }
@@ -278,10 +142,7 @@ public class InterviewVoiceClientService
         return headers;
     }
 
-    private String normalizeVoice(
-            String voice
-    ) {
-
+    private String normalizeVoice(String voice) {
         if (voice == null || voice.isBlank()) {
             return interviewVoiceProperties.getSpeakVoice();
         }
@@ -289,45 +150,11 @@ public class InterviewVoiceClientService
         return voice.trim();
     }
 
-    private Double readConfidence(
-            JsonNode root
-    ) {
-
-        JsonNode confidenceNode = root.path("confidence");
-        if (confidenceNode.isNumber()) {
-            return confidenceNode.asDouble();
-        }
-
-        JsonNode avgLogProbNode = root.path("avg_logprob");
-        if (avgLogProbNode.isNumber()) {
-            double logProb = avgLogProbNode.asDouble();
-            return Math.max(0.0, Math.min(1.0, Math.exp(logProb)));
-        }
-
-        JsonNode segments = root.path("segments");
-        if (segments.isArray() && !segments.isEmpty()) {
-            JsonNode firstSegment = segments.get(0);
-            JsonNode segmentAvgLogProb = firstSegment.path("avg_logprob");
-            if (segmentAvgLogProb.isNumber()) {
-                double logProb = segmentAvgLogProb.asDouble();
-                return Math.max(0.0, Math.min(1.0, Math.exp(logProb)));
-            }
-        }
-
-        return null;
-    }
-
-    private boolean shouldRetry(
-            int statusCode
-    ) {
-
+    private boolean shouldRetry(int statusCode) {
         return statusCode == 429 || statusCode >= 500;
     }
 
-    private void sleepBeforeRetry(
-            int attempt
-    ) {
-
+    private void sleepBeforeRetry(int attempt) {
         long waitMs = Math.min(3000L, 400L * attempt);
 
         try {
@@ -366,58 +193,115 @@ public class InterviewVoiceClientService
         }
     }
 
-    private ApiException buildVoiceApiException(
-            HttpStatusCodeException ex,
-            String operation
-    ) {
-
+    private VoiceServiceException buildVoiceApiException(HttpStatusCodeException ex) {
         int statusCode = ex.getStatusCode().value();
+        String bodyText = ex.getResponseBodyAsString(StandardCharsets.UTF_8);
+        String providerMessage = extractProviderErrorMessage(bodyText);
 
         if (statusCode == 401 || statusCode == 403) {
-            return new ApiException(
-                    HttpStatus.BAD_GATEWAY,
-                    operation + " xác thực thất bại. Vui lòng kiểm tra API key."
+            return new VoiceServiceException(
+                    HttpStatus.UNAUTHORIZED,
+                    VoiceErrorCode.TTS_AUTH_INVALID,
+                    "TTS xac thuc that bai. Vui long kiem tra API key."
             );
         }
 
         if (statusCode == 429) {
-            return new ApiException(
+            return new VoiceServiceException(
                     HttpStatus.TOO_MANY_REQUESTS,
-                    operation + " đang bị giới hạn tần suất. Vui lòng thử lại sau."
+                    VoiceErrorCode.TTS_RATE_LIMITED,
+                    "TTS dang bi gioi han tan suat. Vui long thu lai sau."
+            );
+        }
+
+        if (statusCode == 408 || isTimeoutMessage(providerMessage)) {
+            return new VoiceServiceException(
+                    HttpStatus.GATEWAY_TIMEOUT,
+                    VoiceErrorCode.TTS_PROVIDER_TIMEOUT,
+                    "TTS qua thoi gian phan hoi tu provider."
             );
         }
 
         if (statusCode >= 500) {
-            return new ApiException(
-                    HttpStatus.BAD_GATEWAY,
-                    operation + " tạm thời không khả dụng."
+            return new VoiceServiceException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    VoiceErrorCode.TTS_PROVIDER_UNAVAILABLE,
+                    "TTS tam thoi khong kha dung."
             );
         }
 
-        String bodyText = ex.getResponseBodyAsString(StandardCharsets.UTF_8);
-        if (bodyText == null || bodyText.isBlank()) {
-            return new ApiException(
+        if (providerMessage.isBlank()) {
+            return new VoiceServiceException(
                     HttpStatus.BAD_GATEWAY,
-                    operation + " yêu cầu thất bại: " + ex.getStatusCode()
+                    VoiceErrorCode.TTS_RESPONSE_INVALID,
+                    "TTS yeu cau that bai: " + ex.getStatusCode()
             );
+        }
+
+        return new VoiceServiceException(
+                HttpStatus.BAD_REQUEST,
+                VoiceErrorCode.TTS_REQUEST_INVALID,
+                "TTS yeu cau that bai: " + providerMessage
+        );
+    }
+
+    private VoiceServiceException buildVoiceClientException(RestClientException ex) {
+        if (isTimeoutException(ex)) {
+            return new VoiceServiceException(
+                    HttpStatus.GATEWAY_TIMEOUT,
+                    VoiceErrorCode.TTS_PROVIDER_TIMEOUT,
+                    "Provider TTS qua thoi gian phan hoi."
+            );
+        }
+
+        return new VoiceServiceException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                VoiceErrorCode.TTS_PROVIDER_UNAVAILABLE,
+                "Khong the ket noi den dich vu TTS: " + ex.getMessage()
+        );
+    }
+
+    private String extractProviderErrorMessage(String bodyText) {
+        if (bodyText == null || bodyText.isBlank()) {
+            return "";
         }
 
         try {
             JsonNode root = objectMapper.readTree(bodyText);
             String message = root.path("error").path("message").asText("").trim();
             if (!message.isBlank()) {
-                return new ApiException(
-                        HttpStatus.BAD_GATEWAY,
-                        operation + " yêu cầu thất bại: " + message
-                );
+                return message;
             }
+            return root.path("message").asText("").trim();
         } catch (Exception ignored) {
-            // no-op
+            return bodyText;
+        }
+    }
+
+    private boolean isTimeoutMessage(String message) {
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        String normalized = message.toLowerCase(Locale.ROOT);
+        return normalized.contains("timeout") || normalized.contains("timed out");
+    }
+
+    private boolean isTimeoutException(RestClientException ex) {
+        if (ex instanceof ResourceAccessException
+                && ex.getMessage() != null
+                && ex.getMessage().toLowerCase(Locale.ROOT).contains("timed out")) {
+            return true;
         }
 
-        return new ApiException(
-                HttpStatus.BAD_GATEWAY,
-                operation + " yêu cầu thất bại: " + bodyText
-        );
+        Throwable cause = ex.getCause();
+        while (cause != null) {
+            String causeMessage = cause.getMessage();
+            if (causeMessage != null && causeMessage.toLowerCase(Locale.ROOT).contains("timed out")) {
+                return true;
+            }
+            cause = cause.getCause();
+        }
+
+        return false;
     }
 }

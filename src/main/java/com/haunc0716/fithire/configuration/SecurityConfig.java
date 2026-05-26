@@ -1,6 +1,7 @@
 package com.haunc0716.fithire.configuration;
 
 import com.haunc0716.fithire.dto.common.response.ApiErrorResponse;
+import com.haunc0716.fithire.speech.validator.SpeechAudioValidationProperties;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
 import java.util.List;
@@ -32,7 +33,9 @@ import tools.jackson.databind.ObjectMapper;
         CvGeminiProperties.class,
         InterviewAiProperties.class,
         InterviewOpenAiProperties.class,
-        InterviewVoiceProperties.class
+        InterviewVoiceProperties.class,
+        SpeechToTextProperties.class,
+        SpeechAudioValidationProperties.class
 })
 public class SecurityConfig {
 
@@ -113,6 +116,7 @@ public class SecurityConfig {
                                 status.value(),
                                 status.getReasonPhrase(),
                                 message,
-                                path));
+                                path,
+                                null));
         }
 }
