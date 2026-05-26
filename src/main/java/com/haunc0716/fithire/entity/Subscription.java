@@ -69,6 +69,9 @@ public class Subscription {
     @Column(name = "duration_days")
     private Integer durationDays;
 
+    @Column(name = "tier_level")
+    private Integer tierLevel;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private SubscriptionStatus status;
@@ -90,4 +93,3 @@ public class Subscription {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 }
-

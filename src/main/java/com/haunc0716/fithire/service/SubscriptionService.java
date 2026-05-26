@@ -6,6 +6,7 @@ import com.haunc0716.fithire.dto.subscription.response.AdminSubscriptionResponse
 import com.haunc0716.fithire.dto.subscription.response.CheckoutResponse;
 import com.haunc0716.fithire.dto.subscription.response.MySubscriptionSnapshotResponse;
 import com.haunc0716.fithire.dto.subscription.response.SubscriptionPlanResponse;
+import com.haunc0716.fithire.dto.subscription.response.UserSubscriptionResponse;
 import com.haunc0716.fithire.entity.Payment;
 import com.haunc0716.fithire.entity.Subscription;
 import com.haunc0716.fithire.entity.SubscriptionFeature;
@@ -23,21 +24,20 @@ import com.haunc0716.fithire.repository.SubscriptionRepository;
 import com.haunc0716.fithire.repository.UserSubscriptionRepository;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import vn.payos.model.v2.paymentRequests.CreatePaymentLinkRequest;
 import vn.payos.model.v2.paymentRequests.CreatePaymentLinkResponse;
 import vn.payos.model.v2.paymentRequests.PaymentLinkItem;
-
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -147,22 +147,20 @@ public class SubscriptionService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Subscription is not active.");
         }
 
+        Instant now = Instant.now();
+        normalizeTierHierarchyForUser(userId, now);
+
         if (subscription.getBillingType() == BillingType.FREE) {
             boolean hasActiveFree = userSubscriptionRepository.existsActiveByUserAndSubscriptionCode(
                     userId,
                     subscription.getCode(),
                     UserSubscriptionStatus.ACTIVE,
-                    Instant.now()
+                    now
             );
             if (hasActiveFree) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Free subscription is already active.");
             }
-        }
-
-        Instant now = Instant.now();
-        boolean autoRenew = Boolean.TRUE.equals(request.autoRenew()) && subscription.getBillingType() == BillingType.RECURRING;
-
-        if (subscription.getBillingType() != BillingType.FREE) {
+        } else {
             paymentRepository.findTopByUser_IdAndStatusOrderByCreatedAtDesc(userId, PaymentStatus.PENDING)
                     .ifPresent(existingPayment -> {
                         throw new ApiException(
@@ -172,19 +170,36 @@ public class SubscriptionService {
                     });
         }
 
-        UserSubscription userSubscription = UserSubscription.builder()
-                .user(user)
-                .subscription(subscription)
-                .status(subscription.getBillingType() == BillingType.FREE ? UserSubscriptionStatus.ACTIVE : UserSubscriptionStatus.PENDING)
-                .startDate(subscription.getBillingType() == BillingType.FREE ? now : null)
-                .endDate(null)
-                .autoRenew(autoRenew)
-                .build();
+        List<UserSubscription> activeSubscriptions = userSubscriptionRepository.findActiveByUserAndStatus(
+                userId,
+                UserSubscriptionStatus.ACTIVE,
+                now
+        );
+        UserSubscription currentTierSubscription = resolveCurrentTierSubscription(activeSubscriptions);
+
+        Integer targetTierLevel = SubscriptionTierResolver.resolveTierLevel(subscription);
+        if (isPrimaryTierRecurring(subscription) && currentTierSubscription != null) {
+            Integer currentTierLevel = SubscriptionTierResolver.resolveTierLevel(currentTierSubscription.getSubscription());
+            if (SubscriptionTierResolver.isTierDowngrade(currentTierLevel, targetTierLevel)) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "Bạn đang dùng gói cao hơn. Chỉ có thể hạ gói sau khi gói hiện tại hết hạn."
+                );
+            }
+        }
+
+        boolean autoRenew = Boolean.TRUE.equals(request.autoRenew()) && subscription.getBillingType() == BillingType.RECURRING;
+        UserSubscription userSubscription = resolveCheckoutUserSubscription(
+                user,
+                subscription,
+                activeSubscriptions,
+                now,
+                autoRenew
+        );
         userSubscription = userSubscriptionRepository.save(userSubscription);
 
         long amount = resolveCheckoutAmount(subscription);
         boolean isFreePlan = subscription.getBillingType() == BillingType.FREE;
-        
         PaymentProvider provider = isFreePlan ? PaymentProvider.MANUAL : resolvePaymentProvider();
 
         Payment payment = Payment.builder()
@@ -200,17 +215,14 @@ public class SubscriptionService {
 
         if (provider == PaymentProvider.PAYOS && !isFreePlan) {
             try {
-                // orderCode must be a number. Use timestamp + ID to ensure uniqueness and fit in Long
                 long orderCode = Long.parseLong(String.format("%d%03d", System.currentTimeMillis() / 1000, payment.getId() % 1000));
-                
                 String description = buildPayOsDescription(subscription.getCode());
-                
                 PaymentLinkItem item = PaymentLinkItem.builder()
                         .name(subscription.getName())
                         .quantity(1)
                         .price(amount)
                         .build();
-                
+
                 CreatePaymentLinkRequest paymentData = CreatePaymentLinkRequest.builder()
                         .orderCode(orderCode)
                         .amount(amount)
@@ -220,8 +232,6 @@ public class SubscriptionService {
                         .items(List.of(item))
                         .build();
 
-
-                
                 CreatePaymentLinkResponse data = payOSService.getPayOS().paymentRequests().create(paymentData);
 
                 payment.setOrderCode(orderCode);
@@ -230,14 +240,13 @@ public class SubscriptionService {
                 payment.setQrUrl(data.getQrCode());
                 payment.setAccountNumber(data.getAccountNumber());
                 payment.setAccountName(data.getAccountName());
-                payment.setBankName("MB Bank"); // PayOS usually uses MB Bank, or we can resolve from BIN if needed
+                payment.setBankName("MB Bank");
                 payment.setTransferContent(description);
                 payment = paymentRepository.save(payment);
             } catch (Exception e) {
                 throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to create PayOS payment link: " + e.getMessage());
             }
         } else if (provider == PaymentProvider.TEST && !isFreePlan) {
-            // Mock transaction ID for TEST provider
             payment.setProviderTransactionId("TEST-" + UUID.randomUUID());
             payment = paymentRepository.save(payment);
         }
@@ -251,35 +260,160 @@ public class SubscriptionService {
                 payment.getAmount(),
                 payment.getCreatedAt()
         );
-
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public MySubscriptionSnapshotResponse getMySubscriptions(Long userId) {
+        Instant now = Instant.now();
+        normalizeTierHierarchyForUser(userId, now);
+
         List<UserSubscription> userSubscriptions = userSubscriptionRepository.findAllByUserIdOrderByCreatedAtDesc(userId);
         List<Payment> payments = paymentRepository.findAllByUser_IdOrderByCreatedAtDesc(userId);
         hydrateRelations(userSubscriptions);
         hydratePaymentRelations(payments);
+
+        UserSubscriptionResponse currentSubscription = userSubscriptions.stream()
+                .filter(item -> item.getStatus() == UserSubscriptionStatus.ACTIVE)
+                .filter(item -> item.getEndDate() == null || item.getEndDate().isAfter(now))
+                .filter(item -> SubscriptionTierResolver.isTierManaged(item.getSubscription()))
+                .max(this::compareTierSubscriptions)
+                .map(SubscriptionMapper::toUserSubscriptionResponse)
+                .orElse(null);
+
         return new MySubscriptionSnapshotResponse(
                 userSubscriptions.stream()
                         .map(SubscriptionMapper::toUserSubscriptionResponse)
                         .toList(),
                 payments.stream()
                         .map(SubscriptionMapper::toPaymentResponse)
-                        .toList()
+                        .toList(),
+                currentSubscription
         );
     }
 
     @Transactional
     public void expireOutdatedSubscriptions(Long userId) {
-        Instant now = Instant.now();
+        normalizeTierHierarchyForUser(userId, Instant.now());
+    }
+
+    private UserSubscription resolveCheckoutUserSubscription(
+            User user,
+            Subscription subscription,
+            List<UserSubscription> activeSubscriptions,
+            Instant now,
+            boolean autoRenew
+    ) {
+        if (subscription.getBillingType() == BillingType.FREE) {
+            return UserSubscription.builder()
+                    .user(user)
+                    .subscription(subscription)
+                    .status(UserSubscriptionStatus.ACTIVE)
+                    .startDate(now)
+                    .endDate(null)
+                    .autoRenew(false)
+                    .build();
+        }
+
+        if (isPrimaryTierRecurring(subscription)) {
+            UserSubscription sameTierActive = findActiveSubscriptionByCode(activeSubscriptions, subscription.getCode());
+            if (sameTierActive != null) {
+                sameTierActive.setAutoRenew(autoRenew);
+                return sameTierActive;
+            }
+        }
+
+        return UserSubscription.builder()
+                .user(user)
+                .subscription(subscription)
+                .status(UserSubscriptionStatus.PENDING)
+                .startDate(null)
+                .endDate(null)
+                .autoRenew(autoRenew)
+                .build();
+    }
+
+    private UserSubscription findActiveSubscriptionByCode(List<UserSubscription> activeSubscriptions, String subscriptionCode) {
+        return activeSubscriptions.stream()
+                .filter(item -> item.getSubscription() != null)
+                .filter(item -> item.getSubscription().getCode() != null)
+                .filter(item -> item.getSubscription().getCode().equalsIgnoreCase(subscriptionCode))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private UserSubscription resolveCurrentTierSubscription(List<UserSubscription> activeSubscriptions) {
+        return activeSubscriptions.stream()
+                .filter(item -> SubscriptionTierResolver.isTierManaged(item.getSubscription()))
+                .max(this::compareTierSubscriptions)
+                .orElse(null);
+    }
+
+    private int compareTierSubscriptions(UserSubscription left, UserSubscription right) {
+        int tierCompare = Comparator
+                .comparing((UserSubscription item) -> SubscriptionTierResolver.resolveTierLevel(item.getSubscription()),
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .reversed()
+                .compare(left, right);
+        if (tierCompare != 0) {
+            return tierCompare;
+        }
+
+        int endDateCompare = Comparator
+                .comparing(UserSubscription::getEndDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                .reversed()
+                .compare(left, right);
+        if (endDateCompare != 0) {
+            return endDateCompare;
+        }
+
+        return Comparator
+                .comparing(UserSubscription::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .reversed()
+                .compare(left, right);
+    }
+
+    private void normalizeTierHierarchyForUser(Long userId, Instant now) {
         List<UserSubscription> activeSubscriptions = userSubscriptionRepository.findAllByUser_IdAndStatusOrderByCreatedAtDesc(
                 userId,
                 UserSubscriptionStatus.ACTIVE
         );
+
         for (UserSubscription subscription : activeSubscriptions) {
             if (subscription.getEndDate() != null && !subscription.getEndDate().isAfter(now)) {
                 subscription.setStatus(UserSubscriptionStatus.EXPIRED);
+                subscription.setAutoRenew(false);
+            }
+        }
+
+        List<UserSubscription> validActive = activeSubscriptions.stream()
+                .filter(item -> item.getStatus() == UserSubscriptionStatus.ACTIVE)
+                .filter(item -> item.getEndDate() == null || item.getEndDate().isAfter(now))
+                .toList();
+
+        List<UserSubscription> paidTiers = validActive.stream()
+                .filter(item -> SubscriptionTierResolver.isPrimaryPaidTier(item.getSubscription()))
+                .toList();
+
+        if (paidTiers.size() <= 1) {
+            return;
+        }
+
+        UserSubscription keep = paidTiers.stream()
+                .max(this::compareTierSubscriptions)
+                .orElse(null);
+
+        if (keep == null) {
+            return;
+        }
+
+        for (UserSubscription item : paidTiers) {
+            if (item.getId().equals(keep.getId())) {
+                continue;
+            }
+            item.setStatus(UserSubscriptionStatus.EXPIRED);
+            item.setAutoRenew(false);
+            if (item.getEndDate() == null || item.getEndDate().isAfter(now)) {
+                item.setEndDate(now);
             }
         }
     }
@@ -303,6 +437,7 @@ public class SubscriptionService {
         subscription.setCurrency(request.currency().trim().toUpperCase(Locale.ROOT));
         subscription.setBillingType(request.billingType());
         subscription.setDurationDays(request.durationDays());
+        subscription.setTierLevel(SubscriptionTierResolver.resolveTierLevel(normalizedCode, request.tierLevel()));
         subscription.setStatus(request.status());
         subscription.setDisplayOrder(request.displayOrder());
         subscription.setBadgeLabel(normalizeText(request.badgeLabel()));
@@ -379,16 +514,8 @@ public class SubscriptionService {
         });
     }
 
-    private void cancelExistingPendingCheckouts(Long userId) {
-        List<Payment> pendingPayments = paymentRepository.findAllByUser_IdAndStatus(userId, PaymentStatus.PENDING);
-        for (Payment payment : pendingPayments) {
-            payment.setStatus(PaymentStatus.CANCELLED);
-            UserSubscription userSub = payment.getUserSubscription();
-            if (userSub != null && userSub.getStatus() == UserSubscriptionStatus.PENDING) {
-                userSub.setStatus(UserSubscriptionStatus.CANCELLED);
-                userSubscriptionRepository.save(userSub);
-            }
-            paymentRepository.save(payment);
-        }
+    private boolean isPrimaryTierRecurring(Subscription subscription) {
+        return subscription.getBillingType() == BillingType.RECURRING
+                && SubscriptionTierResolver.isPrimaryPaidTier(subscription);
     }
 }

@@ -35,7 +35,7 @@ public class AudioUploadValidator {
                 ? ""
                 : file.getContentType().trim().toLowerCase(Locale.ROOT);
 
-        if (!allowedMimeTypes.contains(contentType)) {
+        if (!isSupportedMimeType(contentType, allowedMimeTypes)) {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_UNSUPPORTED_FORMAT,
@@ -74,5 +74,18 @@ public class AudioUploadValidator {
                     "Audio vuot qua do dai toi da cho phep."
             );
         }
+    }
+
+    private boolean isSupportedMimeType(String contentType, Set<String> allowedMimeTypes) {
+        if (contentType == null || contentType.isBlank()) {
+            return false;
+        }
+
+        for (String allowed : allowedMimeTypes) {
+            if (contentType.equals(allowed) || contentType.startsWith(allowed + ";")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

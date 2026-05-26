@@ -4,7 +4,7 @@ import java.util.List;
 
 public record MySubscriptionSnapshotResponse(
         List<UserSubscriptionResponse> userSubscriptions,
-        List<PaymentResponse> payments
+        List<PaymentResponse> payments,
+        UserSubscriptionResponse currentSubscription
 ) {
 }
-

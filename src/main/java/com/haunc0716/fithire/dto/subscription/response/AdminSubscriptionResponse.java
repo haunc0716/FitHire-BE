@@ -15,6 +15,7 @@ public record AdminSubscriptionResponse(
         String currency,
         BillingType billingType,
         Integer durationDays,
+        Integer tierLevel,
         SubscriptionStatus status,
         Integer displayOrder,
         String badgeLabel,
@@ -23,4 +24,3 @@ public record AdminSubscriptionResponse(
         Instant updatedAt
 ) {
 }
-

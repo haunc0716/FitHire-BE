@@ -2,6 +2,7 @@ package com.haunc0716.fithire.configuration;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -18,6 +19,10 @@ public class SpeechToTextProperties {
     private boolean enabled = true;
 
     @NotBlank
+    @Pattern(
+            regexp = "(?i)openai",
+            message = "ai.stt.provider currently supports only 'openai'."
+    )
     private String provider = "openai";
 
     private String apiKey = "";

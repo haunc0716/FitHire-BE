@@ -14,10 +14,10 @@ public record SubscriptionPlanResponse(
         String currency,
         BillingType billingType,
         Integer durationDays,
+        Integer tierLevel,
         String badgeLabel,
         boolean highlighted,
         Integer displayOrder,
         List<SubscriptionFeatureResponse> features
 ) {
 }
-

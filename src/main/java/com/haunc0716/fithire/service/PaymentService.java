@@ -5,10 +5,12 @@ import com.haunc0716.fithire.dto.common.response.PagedResponse;
 import com.haunc0716.fithire.entity.Payment;
 import com.haunc0716.fithire.entity.Subscription;
 import com.haunc0716.fithire.entity.UserSubscription;
+import com.haunc0716.fithire.enums.BillingType;
 import com.haunc0716.fithire.enums.PaymentStatus;
 import com.haunc0716.fithire.enums.UserSubscriptionStatus;
 import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.repository.PaymentRepository;
+import com.haunc0716.fithire.repository.UserSubscriptionRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -41,6 +43,7 @@ public class PaymentService {
     private long pendingTimeoutMinutes;
 
     private final PaymentRepository paymentRepository;
+    private final UserSubscriptionRepository userSubscriptionRepository;
     private final PayOSService payOSService;
 
     @Transactional
@@ -322,17 +325,30 @@ public class PaymentService {
         UserSubscription userSubscription = payment.getUserSubscription();
         Subscription subscription = userSubscription.getSubscription();
 
+        if (isPrimaryTierRecurring(subscription) && userSubscription.getStatus() == UserSubscriptionStatus.ACTIVE) {
+            extendTierSubscription(userSubscription, subscription, now);
+            return;
+        }
+
+        if (isPrimaryTierRecurring(subscription)) {
+            expireOtherActivePrimaryTiers(userSubscription.getUser().getId(), userSubscription.getId(), now);
+        }
+
         userSubscription.setStatus(UserSubscriptionStatus.ACTIVE);
-        if (userSubscription.getStartDate() == null) {
+        if (userSubscription.getStartDate() == null || userSubscription.getStartDate().isAfter(now)) {
             userSubscription.setStartDate(now);
         }
 
         if (subscription.getDurationDays() == null) {
             userSubscription.setEndDate(null);
-        } else {
-            userSubscription
-                    .setEndDate(userSubscription.getStartDate().plusSeconds(subscription.getDurationDays() * 86400L));
+            return;
         }
+
+        Instant start = userSubscription.getStartDate() == null ? now : userSubscription.getStartDate();
+        if (start.isBefore(now)) {
+            start = now;
+        }
+        userSubscription.setEndDate(start.plusSeconds(subscription.getDurationDays() * 86400L));
     }
 
     private void markFailed(Payment payment) {
@@ -355,6 +371,52 @@ public class PaymentService {
         if (userSubscription.getStatus() == UserSubscriptionStatus.PENDING) {
             userSubscription.setStatus(UserSubscriptionStatus.CANCELLED);
         }
+    }
+
+    private void extendTierSubscription(UserSubscription userSubscription, Subscription subscription, Instant now) {
+        if (subscription.getDurationDays() == null) {
+            userSubscription.setEndDate(null);
+            return;
+        }
+
+        Instant base = userSubscription.getEndDate();
+        if (base == null || !base.isAfter(now)) {
+            base = now;
+        }
+
+        if (userSubscription.getStartDate() == null) {
+            userSubscription.setStartDate(now);
+        }
+        userSubscription.setStatus(UserSubscriptionStatus.ACTIVE);
+        userSubscription.setEndDate(base.plusSeconds(subscription.getDurationDays() * 86400L));
+    }
+
+    private void expireOtherActivePrimaryTiers(Long userId, Long keepSubscriptionId, Instant now) {
+        List<UserSubscription> activeSubscriptions = userSubscriptionRepository.findActiveByUserAndStatus(
+                userId,
+                UserSubscriptionStatus.ACTIVE,
+                now
+        );
+
+        for (UserSubscription item : activeSubscriptions) {
+            if (item.getId().equals(keepSubscriptionId)) {
+                continue;
+            }
+            if (!SubscriptionTierResolver.isPrimaryPaidTier(item.getSubscription())) {
+                continue;
+            }
+            item.setStatus(UserSubscriptionStatus.EXPIRED);
+            item.setAutoRenew(false);
+            if (item.getEndDate() == null || item.getEndDate().isAfter(now)) {
+                item.setEndDate(now);
+            }
+        }
+    }
+
+    private boolean isPrimaryTierRecurring(Subscription subscription) {
+        return subscription != null
+                && SubscriptionTierResolver.isPrimaryPaidTier(subscription)
+                && subscription.getBillingType() == BillingType.RECURRING;
     }
 
     private void validatePendingPayment(Payment payment) {

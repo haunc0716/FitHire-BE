@@ -40,6 +40,9 @@ public record SubscriptionUpsertRequest(
         @Positive(message = "Thời hạn gói phải lớn hơn 0 ngày.")
         Integer durationDays,
 
+        @PositiveOrZero(message = "Tier level phải lớn hơn hoặc bằng 0.")
+        Integer tierLevel,
+
         @NotNull(message = "Trạng thái gói là bắt buộc.")
         SubscriptionStatus status,
 
@@ -54,4 +57,3 @@ public record SubscriptionUpsertRequest(
         Boolean highlighted
 ) {
 }
-
