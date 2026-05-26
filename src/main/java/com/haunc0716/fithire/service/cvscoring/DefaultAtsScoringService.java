@@ -1,6 +1,7 @@
 package com.haunc0716.fithire.service.cvscoring;
 
 import com.haunc0716.fithire.service.cvscoring.model.AtsAnalysisResult;
+import com.haunc0716.fithire.service.cvscoring.model.CvDomainProfile;
 import com.haunc0716.fithire.service.cvscoring.model.KeywordEvaluation;
 import com.haunc0716.fithire.service.cvscoring.model.ParsedCvData;
 import lombok.RequiredArgsConstructor;
@@ -22,19 +23,7 @@ public class DefaultAtsScoringService
         implements AtsScoringService {
 
     private static final Pattern METRIC_PATTERN =
-            Pattern.compile("\\b\\d+(?:[.,]\\d+)?\\s*(%|x|k|m|users?|requests?|months?|years?)\\b");
-
-    private static final List<String> ACTION_VERBS = List.of(
-            "developed", "implemented", "optimized", "designed",
-            "built", "led", "improved", "created", "deployed",
-            "delivered", "automated", "migrated", "managed"
-    );
-
-    private static final List<String> PROJECT_TECH_SIGNALS = List.of(
-            "tech stack", "stack", "java", "spring", "react", "node",
-            "docker", "kubernetes", "aws", "api", "postgresql", "mysql",
-            "redis", "mongodb", "ci/cd", "deployment", "microservice"
-    );
+            Pattern.compile("\\b\\d+(?:[.,]\\d+)?\\s*(%|x|k|m|users?|requests?|months?|years?|deals?)\\b");
 
     private static final Set<String> ICON_CHARS = Set.of(
             "\u260E", "\uD83D\uDCDE", "\uD83D\uDCE7", "\uD83D\uDD17", "\uD83C\uDFE2",
@@ -47,28 +36,33 @@ public class DefaultAtsScoringService
     @Override
     public AtsAnalysisResult analyze(
             ParsedCvData parsedCvData,
-            String jobDescription
+            String jobDescription,
+            CvDomainProfile domainProfile
     ) {
 
         boolean hasJobDescription = jobDescription != null && !jobDescription.isBlank();
-        ScoreWeights weights = hasJobDescription
-                ? ScoreWeights.withJobDescription()
-                : ScoreWeights.withoutJobDescription();
 
-        int formatScore = calculateFormatScore(parsedCvData);
+        int formatScore = calculateFormatScore(parsedCvData, domainProfile.getFormatWeight());
 
         SectionEvaluation sectionEvaluation =
-                calculateSectionScore(parsedCvData, weights.sectionWeight());
+                calculateSectionScore(parsedCvData, domainProfile.getSectionWeight());
 
         KeywordEvaluation keywordEvaluation =
-                keywordMatchingService.evaluate(parsedCvData.getRawText(), jobDescription);
+                keywordMatchingService.evaluate(
+                        parsedCvData.getRawText(),
+                        jobDescription,
+                        domainProfile
+                );
 
-        int keywordScore = hasJobDescription
-                ? keywordEvaluation.getScore()
-                : Math.min(weights.keywordWeight(), keywordEvaluation.getScore());
+        int keywordScore =
+                clampBetween(
+                        keywordEvaluation.getScore(),
+                        0,
+                        domainProfile.getKeywordWeight()
+                );
 
         ContentEvaluation contentEvaluation =
-                calculateContentScore(parsedCvData, weights.contentWeight());
+                calculateContentScore(parsedCvData, domainProfile);
 
         int totalScore = clampScore(
                 formatScore +
@@ -83,14 +77,15 @@ public class DefaultAtsScoringService
                 sectionEvaluation.score(),
                 keywordScore,
                 contentEvaluation.score(),
-                weights
+                domainProfile
         );
 
         List<String> weaknesses = buildWeaknesses(
                 sectionEvaluation.missingSections(),
                 keywordEvaluation.getMissingKeywords(),
                 contentEvaluation.issues(),
-                parsedCvData
+                parsedCvData,
+                domainProfile
         );
 
         List<String> detectedSkills = mergeDetectedSkills(
@@ -116,34 +111,36 @@ public class DefaultAtsScoringService
     }
 
     private int calculateFormatScore(
-            ParsedCvData parsedCvData
+            ParsedCvData parsedCvData,
+            int targetWeight
     ) {
 
         String rawText = Objects.requireNonNullElse(parsedCvData.getRawText(), "");
 
-        int score = 0;
+        int baseScore = 0;
 
         if (!rawText.isBlank()) {
-            score += 5;
+            baseScore += 5;
         }
 
         if (!looksTableHeavy(rawText)) {
-            score += 5;
+            baseScore += 5;
         }
 
         if (!containsUnicodeIcons(rawText)) {
-            score += 3;
+            baseScore += 3;
         }
 
         if (looksSimpleTypography(rawText)) {
-            score += 2;
+            baseScore += 2;
         }
 
         if (looksAtsFriendlyLayout(parsedCvData)) {
-            score += 5;
+            baseScore += 5;
         }
 
-        return clampBetween(score, 0, 20);
+        int scaledScore = (int) Math.round((baseScore / 20.0) * targetWeight);
+        return clampBetween(scaledScore, 0, targetWeight);
     }
 
     private SectionEvaluation calculateSectionScore(
@@ -157,31 +154,31 @@ public class DefaultAtsScoringService
         if (hasSection(parsedCvData.getSkills())) {
             baseScore += 5;
         } else {
-            missingSections.add("Skills");
+            missingSections.add("Kỹ năng");
         }
 
         if (hasSection(parsedCvData.getExperiences())) {
             baseScore += 5;
         } else {
-            missingSections.add("Experience");
+            missingSections.add("Kinh nghiệm");
         }
 
         if (hasSection(parsedCvData.getEducation())) {
             baseScore += 5;
         } else {
-            missingSections.add("Education");
+            missingSections.add("Học vấn");
         }
 
         if (hasSection(parsedCvData.getProjects())) {
             baseScore += 3;
         } else {
-            missingSections.add("Projects");
+            missingSections.add("Dự án");
         }
 
         if (parsedCvData.isHasSummary()) {
             baseScore += 2;
         } else {
-            missingSections.add("Summary");
+            missingSections.add("Tóm tắt nghề nghiệp");
         }
 
         int scaledScore = (int) Math.round((baseScore / 20.0) * targetWeight);
@@ -194,11 +191,8 @@ public class DefaultAtsScoringService
 
     private ContentEvaluation calculateContentScore(
             ParsedCvData parsedCvData,
-            int targetWeight
+            CvDomainProfile domainProfile
     ) {
-
-        String normalizedText = normalize(parsedCvData.getRawText());
-
         List<String> achievementLines = new ArrayList<>();
         achievementLines.addAll(defaultList(parsedCvData.getExperiences()));
         achievementLines.addAll(defaultList(parsedCvData.getProjects()));
@@ -206,7 +200,7 @@ public class DefaultAtsScoringService
         int actionVerbHits = 0;
         for (String line : achievementLines) {
             String normalizedLine = normalize(line);
-            for (String verb : ACTION_VERBS) {
+            for (String verb : defaultList(domainProfile.getActionVerbs())) {
                 if (normalizedLine.contains(normalize(verb))) {
                     actionVerbHits++;
                     break;
@@ -216,56 +210,47 @@ public class DefaultAtsScoringService
 
         int metricHits = countMetricHits(parsedCvData.getRawText());
 
-        int projectTechHits = 0;
-        for (String projectLine : defaultList(parsedCvData.getProjects())) {
-            String normalizedProject = normalize(projectLine);
-            for (String signal : PROJECT_TECH_SIGNALS) {
-                if (normalizedProject.contains(normalize(signal))) {
-                    projectTechHits++;
-                    break;
-                }
+        int domainSignalHits = 0;
+        String normalizedRaw = normalize(parsedCvData.getRawText());
+        for (String signal : defaultList(domainProfile.getDomainSignals())) {
+            String normalizedSignal = normalize(signal);
+            if (normalizedSignal.isBlank()) {
+                continue;
+            }
+            if (normalizedRaw.contains(normalizedSignal)) {
+                domainSignalHits++;
             }
         }
 
         double actionQuality = Math.min(1.0, actionVerbHits / 4.0);
         double metricQuality = Math.min(1.0, metricHits / 3.0);
-
-        double projectQuality;
-        if (defaultList(parsedCvData.getProjects()).isEmpty()) {
-            projectQuality = 0.35;
-        } else {
-            projectQuality = Math.min(1.0, projectTechHits / 2.0);
-        }
-
+        double signalQuality = Math.min(1.0, domainSignalHits / 4.0);
         double experienceQuality = evaluateExperienceDepth(parsedCvData.getExperiences());
 
         double totalQuality =
-                (actionQuality * 0.30) +
-                        (metricQuality * 0.25) +
-                        (projectQuality * 0.20) +
-                        (experienceQuality * 0.25);
+                (actionQuality * 0.28) +
+                        (metricQuality * 0.32) +
+                        (signalQuality * 0.25) +
+                        (experienceQuality * 0.15);
 
-        int score = (int) Math.round(totalQuality * targetWeight);
+        int score = (int) Math.round(totalQuality * domainProfile.getContentWeight());
 
         List<String> issues = new ArrayList<>();
         if (actionVerbHits < 2) {
-            issues.add("Bullet points thieu action verbs ro rang.");
+            issues.add("Mô tả kinh nghiệm còn thiếu động từ hành động rõ ràng.");
         }
         if (metricHits == 0) {
-            issues.add("Thieu thanh tuu co so lieu dinh luong.");
+            issues.add("Chưa thể hiện thành tựu bằng số liệu/KPI cụ thể.");
         }
-        if (defaultList(parsedCvData.getProjects()).isEmpty()) {
-            issues.add("Phan Projects con thieu hoac chua du chi tiet.");
+        if (domainSignalHits < 2) {
+            issues.add("Tín hiệu chuyên môn theo domain " + domainProfile.getDomain().label() + " còn mỏng.");
         }
         if (defaultList(parsedCvData.getExperiences()).size() < 2) {
-            issues.add("Kinh nghiem lam viec mo ta con ngan.");
-        }
-        if (!normalizedText.contains("github") && !normalizedText.contains("deployment")) {
-            issues.add("Nen bo sung tin hieu trien khai thuc te (GitHub/Deployment).");
+            issues.add("Phần kinh nghiệm còn ngắn, cần mô tả rõ vai trò và kết quả đạt được.");
         }
 
         return new ContentEvaluation(
-                clampBetween(score, 0, targetWeight),
+                clampBetween(score, 0, domainProfile.getContentWeight()),
                 issues
         );
     }
@@ -276,29 +261,29 @@ public class DefaultAtsScoringService
             int sectionScore,
             int keywordScore,
             int contentScore,
-            ScoreWeights weights
+            CvDomainProfile domainProfile
     ) {
 
         List<String> strengths = new ArrayList<>();
 
-        if (formatScore >= 16) {
-            strengths.add("CV co bo cuc tuong doi ATS-friendly.");
+        if (formatScore >= Math.round(domainProfile.getFormatWeight() * 0.7f)) {
+            strengths.add("Bố cục CV gọn gàng và thân thiện với ATS.");
         }
-        if (sectionScore >= Math.round(weights.sectionWeight() * 0.7f)) {
-            strengths.add("Cac muc quan trong trong CV kha day du.");
+        if (sectionScore >= Math.round(domainProfile.getSectionWeight() * 0.7f)) {
+            strengths.add("Các mục thông tin quan trọng được trình bày khá đầy đủ.");
         }
-        if (keywordScore >= Math.round(weights.keywordWeight() * 0.7f)) {
-            strengths.add("Tu khoa ky thuat phu hop voi muc tieu tuyen dung.");
+        if (keywordScore >= Math.round(domainProfile.getKeywordWeight() * 0.7f)) {
+            strengths.add("Từ khóa phù hợp với domain " + domainProfile.getDomain().label().toLowerCase(Locale.ROOT) + ".");
         }
-        if (contentScore >= Math.round(weights.contentWeight() * 0.7f)) {
-            strengths.add("Noi dung kinh nghiem the hien tot dong gop chuyen mon.");
+        if (contentScore >= Math.round(domainProfile.getContentWeight() * 0.7f)) {
+            strengths.add("Kinh nghiệm thể hiện tốt tác động công việc theo đúng ngữ cảnh ngành.");
         }
         if (parsedCvData.isHasEmail() && parsedCvData.isHasPhone()) {
-            strengths.add("Thong tin lien he ro rang va day du.");
+            strengths.add("Thông tin liên hệ rõ ràng và đầy đủ.");
         }
 
         if (strengths.isEmpty()) {
-            strengths.add("CV co nen tang co ban va co the cai thien them de tang do match ATS.");
+            strengths.add("CV có nền tảng cơ bản tốt và có thể tối ưu thêm để tăng độ match ATS.");
         }
 
         return strengths.stream()
@@ -311,26 +296,27 @@ public class DefaultAtsScoringService
             List<String> missingSections,
             List<String> missingKeywords,
             List<String> contentIssues,
-            ParsedCvData parsedCvData
+            ParsedCvData parsedCvData,
+            CvDomainProfile domainProfile
     ) {
 
         List<String> weaknesses = new ArrayList<>();
 
         if (!defaultList(missingSections).isEmpty()) {
-            weaknesses.add("Thieu muc quan trong: " + String.join(", ", missingSections));
+            weaknesses.add("Thiếu các mục quan trọng: " + String.join(", ", missingSections) + ".");
         }
 
         if (!defaultList(missingKeywords).isEmpty()) {
-            weaknesses.add("Con thieu mot so tu khoa noi bat cho ATS.");
+            weaknesses.add("Còn thiếu từ khóa nổi bật cho domain " + domainProfile.getDomain().label().toLowerCase(Locale.ROOT) + ".");
         }
 
         weaknesses.addAll(defaultList(contentIssues));
 
         if (!parsedCvData.isHasEmail()) {
-            weaknesses.add("Chua tim thay email trong CV.");
+            weaknesses.add("Không tìm thấy email trong CV.");
         }
         if (!parsedCvData.isHasPhone()) {
-            weaknesses.add("Chua tim thay so dien thoai trong CV.");
+            weaknesses.add("Không tìm thấy số điện thoại trong CV.");
         }
 
         return weaknesses.stream()
@@ -514,21 +500,6 @@ public class DefaultAtsScoringService
             List<T> items
     ) {
         return items == null ? List.of() : items;
-    }
-
-    private record ScoreWeights(
-            int formatWeight,
-            int sectionWeight,
-            int keywordWeight,
-            int contentWeight
-    ) {
-        static ScoreWeights withJobDescription() {
-            return new ScoreWeights(20, 20, 35, 25);
-        }
-
-        static ScoreWeights withoutJobDescription() {
-            return new ScoreWeights(20, 30, 15, 35);
-        }
     }
 
     private record SectionEvaluation(

@@ -1,5 +1,6 @@
 package com.haunc0716.fithire.service.cvscoring;
 
+import com.haunc0716.fithire.service.cvscoring.model.CvDomainProfile;
 import com.haunc0716.fithire.service.cvscoring.model.KeywordEvaluation;
 import org.springframework.stereotype.Service;
 
@@ -17,67 +18,52 @@ import java.util.regex.Pattern;
 public class DefaultKeywordMatchingService
         implements KeywordMatchingService {
 
-    private static final List<String> KNOWN_TECH_PHRASES = List.of(
-            "spring boot", "rest api", "microservices", "microservice",
-            "object oriented", "machine learning", "deep learning",
-            "react", "vue", "angular", "nodejs", "node.js", "express",
-            "next.js", "typescript", "javascript", "java", "python",
-            "golang", "c#", ".net", "docker", "kubernetes", "aws",
-            "azure", "gcp", "terraform", "jenkins", "gitlab ci",
-            "ci/cd", "mysql", "postgresql", "mongodb", "redis",
-            "graphql", "rabbitmq", "kafka", "unit test", "testing"
-    );
-
-    private static final List<String> GENERIC_TECHNICAL_SIGNALS = List.of(
-            "api", "rest", "database", "sql", "git", "testing",
-            "deployment", "cloud", "microservice", "ci/cd", "docker",
-            "aws", "kubernetes", "backend", "frontend", "security"
-    );
-
-    private static final List<String> ACTION_VERBS = List.of(
-            "developed", "implemented", "optimized", "designed",
-            "built", "led", "improved", "delivered", "managed",
-            "created", "architected", "deployed"
-    );
-
     private static final Set<String> STOP_WORDS = Set.of(
             "the", "and", "for", "with", "from", "have", "has", "will",
             "can", "you", "your", "our", "are", "that", "this", "must",
             "experience", "years", "year", "ability", "skills", "skill",
             "knowledge", "good", "strong", "excellent", "preferred",
             "plus", "required", "requirements", "responsibilities",
-            "candidate", "team", "work", "job", "role"
+            "candidate", "team", "work", "job", "role", "resume", "cv"
     );
 
     private static final Pattern WORD_PATTERN =
             Pattern.compile("[A-Za-z][A-Za-z0-9+#./-]{1,24}");
 
     private static final Pattern METRIC_PATTERN =
-            Pattern.compile("\\b\\d+(?:[.,]\\d+)?\\s*(%|x|k|m|users?|months?|years?)\\b");
+            Pattern.compile("\\b\\d+(?:[.,]\\d+)?\\s*(%|x|k|m|users?|months?|years?|deals?)\\b");
 
     @Override
     public KeywordEvaluation evaluate(
             String cvText,
-            String jobDescription
+            String jobDescription,
+            CvDomainProfile domainProfile
     ) {
 
         if (jobDescription != null && !jobDescription.isBlank()) {
-            return evaluateWithJobDescription(cvText, jobDescription);
+            return evaluateWithJobDescription(
+                    cvText,
+                    jobDescription,
+                    domainProfile
+            );
         }
 
-        return evaluateWithoutJobDescription(cvText);
+        return evaluateWithoutJobDescription(
+                cvText,
+                domainProfile
+        );
     }
 
     private KeywordEvaluation evaluateWithJobDescription(
             String cvText,
-            String jobDescription
+            String jobDescription,
+            CvDomainProfile domainProfile
     ) {
-
         String normalizedCv = normalize(cvText);
-        List<String> extractedKeywords = extractJobKeywords(jobDescription);
+        List<String> extractedKeywords = extractJobKeywords(jobDescription, domainProfile);
 
         if (extractedKeywords.isEmpty()) {
-            return evaluateWithoutJobDescription(cvText);
+            return evaluateWithoutJobDescription(cvText, domainProfile);
         }
 
         List<String> matched = new ArrayList<>();
@@ -92,11 +78,11 @@ public class DefaultKeywordMatchingService
         }
 
         double matchRate = matched.size() / (double) extractedKeywords.size();
-        int score = scoreByMatchRate(matchRate);
+        int score = scoreByMatchRate(matchRate, domainProfile.getKeywordWeight());
 
         List<String> notes = new ArrayList<>();
-        notes.add("Match keyword theo JD: " + matched.size() + "/" + extractedKeywords.size());
-        notes.add("Ty le match: " + Math.round(matchRate * 100) + "%");
+        notes.add("Match từ khóa theo JD: " + matched.size() + "/" + extractedKeywords.size());
+        notes.add("Tỷ lệ match: " + Math.round(matchRate * 100) + "%");
 
         return KeywordEvaluation.builder()
                 .score(score)
@@ -108,23 +94,31 @@ public class DefaultKeywordMatchingService
     }
 
     private KeywordEvaluation evaluateWithoutJobDescription(
-            String cvText
+            String cvText,
+            CvDomainProfile domainProfile
     ) {
-
         String normalizedCv = normalize(cvText);
-        List<String> detectedTechnical = new ArrayList<>();
-        List<String> missingTechnical = new ArrayList<>();
+        List<String> keywordLibrary = defaultList(domainProfile.getKeywordLibrary());
+        List<String> actionVerbs = defaultList(domainProfile.getActionVerbs());
 
-        for (String signal : GENERIC_TECHNICAL_SIGNALS) {
-            if (normalizedCv.contains(normalize(signal))) {
-                detectedTechnical.add(signal);
+        List<String> detectedKeywords = new ArrayList<>();
+        List<String> missingKeywords = new ArrayList<>();
+
+        for (String keyword : keywordLibrary) {
+            String normalizedKeyword = normalize(keyword);
+            if (normalizedKeyword.isBlank()) {
+                continue;
+            }
+
+            if (normalizedCv.contains(normalizedKeyword)) {
+                detectedKeywords.add(keyword);
             } else {
-                missingTechnical.add(signal);
+                missingKeywords.add(keyword);
             }
         }
 
         int actionVerbHits = 0;
-        for (String actionVerb : ACTION_VERBS) {
+        for (String actionVerb : actionVerbs) {
             if (normalizedCv.contains(normalize(actionVerb))) {
                 actionVerbHits++;
             }
@@ -132,40 +126,36 @@ public class DefaultKeywordMatchingService
 
         int metricHits = countMetricHits(cvText);
 
-        int technicalScore = detectedTechnical.size() >= 4 ? 5 :
-                detectedTechnical.isEmpty() ? 0 : 3;
-        int actionVerbScore = actionVerbHits >= 4 ? 5 :
-                actionVerbHits == 0 ? 0 : 3;
-        int metricScore = metricHits >= 2 ? 5 :
-                metricHits == 0 ? 0 : 3;
+        double keywordCoverage = keywordLibrary.isEmpty()
+                ? 0
+                : detectedKeywords.size() / (double) keywordLibrary.size();
 
-        int score = technicalScore + actionVerbScore + metricScore;
-        double matchRate = score / 15.0;
+        int keywordScore = scoreByCoverage(keywordCoverage, domainProfile.getKeywordWeight());
 
         List<String> notes = List.of(
-                "Khong co JD: dung generic professional signal matching.",
-                "Technical signals: " + detectedTechnical.size(),
+                "Không có JD: dùng thư viện từ khóa theo domain " + domainProfile.getDomain().code() + ".",
+                "Keyword match: " + detectedKeywords.size() + "/" + keywordLibrary.size(),
                 "Action verbs: " + actionVerbHits,
-                "Quantified metrics: " + metricHits
+                "Chỉ số định lượng: " + metricHits
         );
 
         return KeywordEvaluation.builder()
-                .score(score)
-                .matchRate(matchRate)
-                .missingKeywords(missingTechnical.stream().limit(8).toList())
-                .detectedSkills(detectedTechnical.stream().limit(20).toList())
+                .score(keywordScore)
+                .matchRate(keywordCoverage)
+                .missingKeywords(missingKeywords.stream().limit(12).toList())
+                .detectedSkills(detectedKeywords.stream().limit(25).toList())
                 .notes(notes)
                 .build();
     }
 
     private List<String> extractJobKeywords(
-            String jobDescription
+            String jobDescription,
+            CvDomainProfile domainProfile
     ) {
-
         String normalizedJd = normalize(jobDescription);
         LinkedHashSet<String> keywords = new LinkedHashSet<>();
 
-        for (String phrase : KNOWN_TECH_PHRASES) {
+        for (String phrase : defaultList(domainProfile.getKeywordLibrary())) {
             if (normalizedJd.contains(normalize(phrase))) {
                 keywords.add(phrase);
             }
@@ -181,7 +171,7 @@ public class DefaultKeywordMatchingService
             String normalizedCandidate = normalize(candidate);
             if (normalizedCandidate.contains(" ")) {
                 String[] words = normalizedCandidate.split("\\s+");
-                if (words.length > 4) {
+                if (words.length > 5) {
                     continue;
                 }
             }
@@ -207,14 +197,13 @@ public class DefaultKeywordMatchingService
         return keywords.stream()
                 .map(String::trim)
                 .filter(keyword -> !keyword.isBlank())
-                .limit(30)
+                .limit(35)
                 .toList();
     }
 
     private boolean isMostlyStopWords(
             String normalizedCandidate
     ) {
-
         String[] words = normalizedCandidate.split("\\s+");
         if (words.length == 0) {
             return true;
@@ -231,28 +220,23 @@ public class DefaultKeywordMatchingService
     }
 
     private int scoreByMatchRate(
-            double matchRate
+            double matchRate,
+            int maxScore
     ) {
+        return scoreByCoverage(matchRate, maxScore);
+    }
 
-        if (matchRate > 0.8) {
-            return 35;
-        }
-
-        if (matchRate >= 0.6) {
-            return 25;
-        }
-
-        if (matchRate >= 0.4) {
-            return 15;
-        }
-
-        return 5;
+    private int scoreByCoverage(
+            double coverageRate,
+            int maxScore
+    ) {
+        double safeRate = Math.max(0, Math.min(1, coverageRate));
+        return (int) Math.round(safeRate * Math.max(0, maxScore));
     }
 
     private int countMetricHits(
             String text
     ) {
-
         Matcher matcher = METRIC_PATTERN.matcher(Objects.requireNonNullElse(text, ""));
         int hits = 0;
         while (matcher.find()) {
@@ -264,7 +248,6 @@ public class DefaultKeywordMatchingService
     private String normalize(
             String value
     ) {
-
         if (value == null) {
             return "";
         }
@@ -278,5 +261,11 @@ public class DefaultKeywordMatchingService
                 .replaceAll("[^a-z0-9+#/&\\s]", " ")
                 .replaceAll("\\s+", " ")
                 .trim();
+    }
+
+    private <T> List<T> defaultList(
+            List<T> values
+    ) {
+        return values == null ? List.of() : values;
     }
 }

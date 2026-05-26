@@ -28,6 +28,12 @@ public class CvScoringSession extends BaseEntity {
 
     private String aiModel;
 
+    private String detectedDomain;
+
+    private Double domainConfidence;
+
+    private String appliedRubric;
+
     @Enumerated(EnumType.STRING)
     private CvScoringStatus status;
 

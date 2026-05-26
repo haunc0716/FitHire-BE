@@ -83,7 +83,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 HttpStatus.UNAUTHORIZED.value(),
                 HttpStatus.UNAUTHORIZED.getReasonPhrase(),
                 "Invalid or expired access token.",
-                path
+                path,
+                null
         );
         objectMapper.writeValue(response.getWriter(), body);
     }

@@ -18,5 +18,11 @@ public class CvScoringHistoryItemResponse {
 
     private String status;
 
+    private String detectedDomain;
+
+    private Double domainConfidence;
+
+    private String appliedRubric;
+
     private LocalDateTime createdAt;
 }
