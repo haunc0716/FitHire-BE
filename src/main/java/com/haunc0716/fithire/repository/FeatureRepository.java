@@ -13,5 +13,7 @@ public interface FeatureRepository extends JpaRepository<Feature, Long> {
     Optional<Feature> findByCode(FeatureCode code);
 
     List<Feature> findByStatusAndCodeIn(FeatureStatus status, Collection<FeatureCode> codes);
+
+    List<Feature> findByStatusOrderByNameAsc(FeatureStatus status);
 }
 

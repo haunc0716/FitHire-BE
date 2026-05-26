@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 
 public record SubscriptionUpsertRequest(
         @NotBlank(message = "Mã gói là bắt buộc.")
@@ -51,7 +52,9 @@ public record SubscriptionUpsertRequest(
         String badgeLabel,
 
         @NotNull(message = "Cờ nổi bật là bắt buộc.")
-        Boolean highlighted
+        Boolean highlighted,
+
+        List<SubscriptionFeatureUpsertRequest> features
 ) {
 }
 

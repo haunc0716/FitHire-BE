@@ -32,6 +32,12 @@ public class AdminSubscriptionController {
         return ResponseEntity.ok(subscriptionService.getAllSubscriptionsForAdmin());
     }
 
+    @GetMapping("/feature-options")
+    @Operation(summary = "Lấy danh sách feature khả dụng", description = "Lấy các feature ACTIVE để admin chọn khi cấu hình gói.")
+    public ResponseEntity<List<com.haunc0716.fithire.dto.subscription.response.AdminFeatureOptionResponse>> getFeatureOptions() {
+        return ResponseEntity.ok(subscriptionService.getActiveFeatureOptionsForAdmin());
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Lấy chi tiết gói dịch vụ", description = "Lấy thông tin 1 gói theo id.")
     public ResponseEntity<AdminSubscriptionResponse> getById(@PathVariable Long id) {

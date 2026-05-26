@@ -38,7 +38,7 @@ public final class SubscriptionMapper {
         );
     }
 
-    public static AdminSubscriptionResponse toAdminResponse(Subscription subscription) {
+    public static AdminSubscriptionResponse toAdminResponse(Subscription subscription, List<SubscriptionFeature> features) {
         return new AdminSubscriptionResponse(
                 subscription.getId(),
                 subscription.getCode(),
@@ -54,6 +54,7 @@ public final class SubscriptionMapper {
                 subscription.getDisplayOrder(),
                 subscription.getBadgeLabel(),
                 Boolean.TRUE.equals(subscription.getHighlighted()),
+                features.stream().map(SubscriptionMapper::toFeatureResponse).toList(),
                 subscription.getCreatedAt(),
                 subscription.getUpdatedAt()
         );

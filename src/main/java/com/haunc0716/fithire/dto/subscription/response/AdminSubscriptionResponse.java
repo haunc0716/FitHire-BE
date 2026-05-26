@@ -3,6 +3,7 @@ package com.haunc0716.fithire.dto.subscription.response;
 import com.haunc0716.fithire.enums.BillingType;
 import com.haunc0716.fithire.enums.SubscriptionStatus;
 import java.time.Instant;
+import java.util.List;
 
 public record AdminSubscriptionResponse(
         Long id,
@@ -19,6 +20,7 @@ public record AdminSubscriptionResponse(
         Integer displayOrder,
         String badgeLabel,
         boolean highlighted,
+        List<SubscriptionFeatureResponse> features,
         Instant createdAt,
         Instant updatedAt
 ) {

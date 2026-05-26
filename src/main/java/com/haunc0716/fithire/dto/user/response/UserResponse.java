@@ -13,7 +13,8 @@ public record UserResponse(
         boolean emailVerified,
         Role role,
         UserStatus status,
-        Instant lastLoginAt
+    Instant lastLoginAt,
+    Instant createdAt
 ) {
     public static UserResponse from(User user) {
         boolean verified = Boolean.TRUE.equals(user.getEmailVerified());
@@ -25,7 +26,8 @@ public record UserResponse(
                 verified,
                 user.getRole(),
                 user.getStatus(),
-                user.getLastLoginAt()
+        user.getLastLoginAt(),
+        user.getCreatedAt()
         );
     }
 }
