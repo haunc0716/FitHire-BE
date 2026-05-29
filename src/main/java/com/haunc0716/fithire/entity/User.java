@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -60,6 +61,9 @@ public class User {
     @Column(name = "email_verified")
     private Boolean emailVerified;
 
+    @Column(name = "has_tag", nullable = false)
+    private Boolean hasTag;
+
     @Column(name = "email_verification_code_hash", length = 64)
     private String emailVerificationCodeHash;
 
@@ -94,6 +98,12 @@ public class User {
     @OneToMany(mappedBy = "user")
     private List<CvScoringSession> cvScoringSessions;
 
+    @OneToMany(mappedBy = "user")
+    private List<UserTag> userTags;
+
+    @OneToMany(mappedBy = "user")
+    private List<AssessmentAttempt> assessmentAttempts;
+
     @PrePersist
     public void prePersist() {
         if (role == null) {
@@ -107,6 +117,9 @@ public class User {
         }
         if (emailVerificationAttempts == null) {
             emailVerificationAttempts = 0;
+        }
+        if (hasTag == null) {
+            hasTag = false;
         }
     }
 }
