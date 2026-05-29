@@ -44,6 +44,16 @@ public class RestTemplateConfig {
         );
     }
 
+    @Bean
+    @Qualifier("sttRestTemplate")
+    public RestTemplate sttRestTemplate(
+            SpeechToTextProperties speechToTextProperties
+    ) {
+        return buildTimeoutRestTemplate(
+                speechToTextProperties.getTimeoutMs()
+        );
+    }
+
     private RestTemplate buildTimeoutRestTemplate(
             int timeoutMs
     ) {

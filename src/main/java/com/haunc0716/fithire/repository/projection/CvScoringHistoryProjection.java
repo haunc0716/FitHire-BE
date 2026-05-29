@@ -15,5 +15,11 @@ public interface CvScoringHistoryProjection {
 
     CvScoringStatus getStatus();
 
+    String getDetectedDomain();
+
+    Double getDomainConfidence();
+
+    String getAppliedRubric();
+
     LocalDateTime getCreatedAt();
 }

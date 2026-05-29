@@ -8,6 +8,7 @@ public record UserSubscriptionResponse(
         Long subscriptionId,
         String subscriptionCode,
         String subscriptionName,
+        Integer tierLevel,
         UserSubscriptionStatus status,
         Instant startDate,
         Instant endDate,
@@ -15,4 +16,3 @@ public record UserSubscriptionResponse(
         Instant createdAt
 ) {
 }
-

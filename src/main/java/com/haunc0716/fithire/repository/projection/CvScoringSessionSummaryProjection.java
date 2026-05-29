@@ -9,4 +9,10 @@ public interface CvScoringSessionSummaryProjection {
     Long getUserId();
 
     Integer getOverallScore();
+
+    String getDetectedDomain();
+
+    Double getDomainConfidence();
+
+    String getAppliedRubric();
 }

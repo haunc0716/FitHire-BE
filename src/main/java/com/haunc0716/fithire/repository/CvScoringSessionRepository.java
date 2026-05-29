@@ -20,6 +20,9 @@ public interface CvScoringSessionRepository
                 s.originalFileName as originalFileName,
                 s.overallScore as overallScore,
                 s.status as status,
+                s.detectedDomain as detectedDomain,
+                s.domainConfidence as domainConfidence,
+                s.appliedRubric as appliedRubric,
                 s.createdAt as createdAt
             from CvScoringSession s
             where s.user.id = :userId
@@ -35,7 +38,10 @@ public interface CvScoringSessionRepository
             select
                 s.id as id,
                 s.user.id as userId,
-                s.overallScore as overallScore
+                s.overallScore as overallScore,
+                s.detectedDomain as detectedDomain,
+                s.domainConfidence as domainConfidence,
+                s.appliedRubric as appliedRubric
             from CvScoringSession s
             where s.id = :sessionId
             """)

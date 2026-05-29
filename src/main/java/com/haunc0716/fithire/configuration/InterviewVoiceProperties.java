@@ -18,26 +18,15 @@ public class InterviewVoiceProperties {
     private boolean enabled = true;
 
     @NotBlank
-    private String provider = "nexai";
+    private String provider;
 
     private String apiKey = "";
 
     @NotBlank
-    private String transcribeEndpoint = "https://nexai.newdev.net/api/v1/audio/transcriptions";
+    private String speakEndpoint;
 
     @NotBlank
-    private String transcribeModel = "whisper-1";
-
-    private String transcribeLanguage = "vi";
-
-    @NotBlank
-    private String transcribeResponseFormat = "verbose_json";
-
-    @NotBlank
-    private String speakEndpoint = "https://nexai.newdev.net/api/v1/audio/speech";
-
-    @NotBlank
-    private String speakModel = "gpt-4o-mini-tts";
+    private String speakModel;
 
     @NotBlank
     private String speakVoice = "alloy";

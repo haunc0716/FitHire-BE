@@ -7,9 +7,9 @@ import com.haunc0716.fithire.entity.CvScoringDetail;
 import com.haunc0716.fithire.entity.CvScoringFeedback;
 import com.haunc0716.fithire.entity.CvScoringSession;
 import com.haunc0716.fithire.entity.User;
+import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.enums.CvScoringStatus;
 import com.haunc0716.fithire.enums.FeedbackType;
-import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.repository.CvScoringDetailRepository;
 import com.haunc0716.fithire.repository.CvScoringFeedbackRepository;
 import com.haunc0716.fithire.repository.CvScoringSessionRepository;
@@ -19,9 +19,13 @@ import com.haunc0716.fithire.service.InterviewAiClient;
 import com.haunc0716.fithire.service.UserService;
 import com.haunc0716.fithire.service.cvscoring.AiFeedbackService;
 import com.haunc0716.fithire.service.cvscoring.AtsScoringService;
+import com.haunc0716.fithire.service.cvscoring.CvDomainDetectionService;
+import com.haunc0716.fithire.service.cvscoring.CvDomainProfileService;
 import com.haunc0716.fithire.service.cvscoring.CvParsingService;
 import com.haunc0716.fithire.service.cvscoring.model.AiFeedbackResult;
 import com.haunc0716.fithire.service.cvscoring.model.AtsAnalysisResult;
+import com.haunc0716.fithire.service.cvscoring.model.CvDomainDetectionResult;
+import com.haunc0716.fithire.service.cvscoring.model.CvDomainProfile;
 import com.haunc0716.fithire.service.cvscoring.model.ParsedCvData;
 import com.haunc0716.fithire.util.FileValidatorUtil;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +37,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -46,6 +51,8 @@ public class CvScoringServiceImpl
 
     private final CvTextExtractorService cvTextExtractorService;
     private final CvParsingService cvParsingService;
+    private final CvDomainDetectionService cvDomainDetectionService;
+    private final CvDomainProfileService cvDomainProfileService;
     private final AtsScoringService atsScoringService;
     private final AiFeedbackService aiFeedbackService;
     private final InterviewAiClient interviewAiClient;
@@ -73,7 +80,7 @@ public class CvScoringServiceImpl
         if (extractedText.isBlank()) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
-                    "Cannot extract readable text from CV."
+                    "Không thể trích xuất nội dung đọc được từ CV."
             );
         }
 
@@ -97,23 +104,43 @@ public class CvScoringServiceImpl
             ParsedCvData parsedCvData =
                     cvParsingService.parse(scoringText);
 
+            CvDomainDetectionResult domainDetectionResult =
+                    cvDomainDetectionService.detect(
+                            scoringText,
+                            userId,
+                            session.getId().toString()
+                    );
+
+            CvDomainProfile domainProfile =
+                    cvDomainProfileService.getProfile(
+                            domainDetectionResult.getDomain()
+                    );
+
             AtsAnalysisResult atsAnalysisResult =
-                    atsScoringService.analyze(parsedCvData, null);
+                    atsScoringService.analyze(
+                            parsedCvData,
+                            null,
+                            domainProfile
+                    );
 
             AiFeedbackResult aiFeedbackResult =
                     aiFeedbackService.generateFeedback(
                             atsAnalysisResult,
                             null,
+                            domainProfile,
                             userId,
                             session.getId().toString()
                     );
 
             session.setOverallScore(atsAnalysisResult.getTotalScore());
+            session.setDetectedDomain(domainProfile.getDomain().code());
+            session.setDomainConfidence(domainDetectionResult.getConfidence());
+            session.setAppliedRubric(domainProfile.getRubricCode());
             session.setStatus(CvScoringStatus.COMPLETED);
             sessionRepository.save(session);
 
             List<CvScoringDetailResponse> details =
-                    saveDetails(session, atsAnalysisResult);
+                    saveDetails(session, atsAnalysisResult, domainProfile);
 
             saveFeedbacks(session, aiFeedbackResult);
 
@@ -121,7 +148,9 @@ public class CvScoringServiceImpl
                     session.getId(),
                     atsAnalysisResult,
                     aiFeedbackResult,
-                    details
+                    details,
+                    domainProfile,
+                    domainDetectionResult.getConfidence()
             );
 
         } catch (Exception exception) {
@@ -150,6 +179,9 @@ public class CvScoringServiceImpl
                                 .originalFileName(historyItem.getOriginalFileName())
                                 .overallScore(historyItem.getOverallScore())
                                 .status(historyItem.getStatus() == null ? null : historyItem.getStatus().name())
+                                .detectedDomain(historyItem.getDetectedDomain())
+                                .domainConfidence(historyItem.getDomainConfidence())
+                                .appliedRubric(historyItem.getAppliedRubric())
                                 .createdAt(historyItem.getCreatedAt())
                                 .build()
                 );
@@ -169,14 +201,14 @@ public class CvScoringServiceImpl
                         .orElseThrow(() ->
                                 new ApiException(
                                         HttpStatus.NOT_FOUND,
-                                        "Session not found"
+                                        "Không tìm thấy phiên chấm điểm."
                                 )
                         );
 
         if (!userId.equals(sessionSummary.getUserId())) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
-                    "You are not allowed to access this session."
+                    "Bạn không có quyền truy cập phiên này."
             );
         }
 
@@ -226,6 +258,9 @@ public class CvScoringServiceImpl
                 .sectionScore(sectionScore)
                 .keywordScore(keywordScore)
                 .contentScore(contentScore)
+                .detectedDomain(sessionSummary.getDetectedDomain())
+                .domainConfidence(sessionSummary.getDomainConfidence())
+                .appliedRubric(sessionSummary.getAppliedRubric())
                 .missingKeywords(missingKeywords)
                 .missingSections(missingSections)
                 .detectedSkills(detectedSkills)
@@ -241,7 +276,9 @@ public class CvScoringServiceImpl
             UUID sessionId,
             AtsAnalysisResult atsAnalysisResult,
             AiFeedbackResult aiFeedbackResult,
-            List<CvScoringDetailResponse> details
+            List<CvScoringDetailResponse> details,
+            CvDomainProfile domainProfile,
+            Double domainConfidence
     ) {
 
         List<String> strengths = defaultList(aiFeedbackResult.getStrengths());
@@ -256,6 +293,9 @@ public class CvScoringServiceImpl
                 .sectionScore(atsAnalysisResult.getSectionScore())
                 .keywordScore(atsAnalysisResult.getKeywordScore())
                 .contentScore(atsAnalysisResult.getContentScore())
+                .detectedDomain(domainProfile.getDomain().code())
+                .domainConfidence(domainConfidence)
+                .appliedRubric(domainProfile.getRubricCode())
                 .missingKeywords(defaultList(atsAnalysisResult.getMissingKeywords()))
                 .missingSections(defaultList(atsAnalysisResult.getMissingSections()))
                 .detectedSkills(defaultList(atsAnalysisResult.getDetectedSkills()))
@@ -269,7 +309,8 @@ public class CvScoringServiceImpl
 
     private List<CvScoringDetailResponse> saveDetails(
             CvScoringSession session,
-            AtsAnalysisResult atsAnalysisResult
+            AtsAnalysisResult atsAnalysisResult,
+            CvDomainProfile domainProfile
     ) {
 
         List<CvScoringDetailResponse> responses = new ArrayList<>();
@@ -278,10 +319,10 @@ public class CvScoringServiceImpl
                 saveCategoryDetail(
                         session,
                         "format",
-                        "Format",
+                        "Định dạng",
                         atsAnalysisResult.getFormatScore(),
                         buildFormatFeedback(atsAnalysisResult.getFormatScore()),
-                        "Uu tien bo cuc 1 cot, tieu de ro rang, tranh icon/trang tri qua nhieu."
+                        "Ưu tiên bố cục một cột, tiêu đề rõ ràng, hạn chế icon và trang trí rườm rà."
                 )
         );
 
@@ -289,10 +330,10 @@ public class CvScoringServiceImpl
                 saveCategoryDetail(
                         session,
                         "sections",
-                        "Sections",
+                        "Cấu trúc mục",
                         atsAnalysisResult.getSectionScore(),
                         buildSectionFeedback(atsAnalysisResult.getMissingSections()),
-                        "Dam bao co du cac muc: Skills, Experience, Education, Projects, Summary."
+                        "Đảm bảo có đủ các mục: Kỹ năng, Kinh nghiệm, Học vấn, Dự án, Tóm tắt nghề nghiệp."
                 )
         );
 
@@ -300,13 +341,14 @@ public class CvScoringServiceImpl
                 saveCategoryDetail(
                         session,
                         "keywords",
-                        "Keywords",
+                        "Từ khóa",
                         atsAnalysisResult.getKeywordScore(),
                         buildKeywordFeedback(
                                 atsAnalysisResult.getKeywordNotes(),
-                                atsAnalysisResult.getMissingKeywords()
+                                atsAnalysisResult.getMissingKeywords(),
+                                domainProfile
                         ),
-                        "Them keyword dung ngu canh kinh nghiem thuc te, tranh nhoi tu khoa."
+                        "Bổ sung từ khóa đúng ngữ cảnh kinh nghiệm thực tế theo domain " + domainProfile.getDomain().label().toLowerCase(Locale.ROOT) + "."
                 )
         );
 
@@ -314,16 +356,16 @@ public class CvScoringServiceImpl
                 saveCategoryDetail(
                         session,
                         "content",
-                        "Content Quality",
+                        "Chất lượng nội dung",
                         atsAnalysisResult.getContentScore(),
-                        buildContentFeedback(atsAnalysisResult.getContentIssues()),
-                        "Viet thanh tuu theo Action + Tech + Impact co so lieu cu the."
+                        buildContentFeedback(atsAnalysisResult.getContentIssues(), domainProfile),
+                        buildContentSuggestion(domainProfile)
                 )
         );
 
-        saveListDetail(session, "missing_keywords", "Missing Keywords", atsAnalysisResult.getMissingKeywords());
-        saveListDetail(session, "missing_sections", "Missing Sections", atsAnalysisResult.getMissingSections());
-        saveListDetail(session, "detected_skills", "Detected Skills", atsAnalysisResult.getDetectedSkills());
+        saveListDetail(session, "missing_keywords", "Từ khóa thiếu", atsAnalysisResult.getMissingKeywords());
+        saveListDetail(session, "missing_sections", "Mục còn thiếu", atsAnalysisResult.getMissingSections());
+        saveListDetail(session, "detected_skills", "Kỹ năng phát hiện", atsAnalysisResult.getDetectedSkills());
 
         return responses;
     }
@@ -541,13 +583,13 @@ public class CvScoringServiceImpl
             int formatScore
     ) {
 
-        if (formatScore >= 18) {
-            return "CV co dinh dang kha than thien voi ATS va de parse.";
+        if (formatScore >= 16) {
+            return "CV có định dạng tốt và thân thiện với ATS.";
         }
-        if (formatScore >= 14) {
-            return "Dinh dang CV tam on, nhung van con khoang trong de toi uu ATS.";
+        if (formatScore >= 10) {
+            return "Định dạng CV tạm ổn, vẫn còn dư địa để tối ưu.";
         }
-        return "Dinh dang CV chua toi uu cho ATS, can don gian hoa bo cuc va trang tri.";
+        return "Định dạng CV chưa tối ưu cho ATS, cần đơn giản hóa bố cục.";
     }
 
     private String buildSectionFeedback(
@@ -555,37 +597,51 @@ public class CvScoringServiceImpl
     ) {
 
         if (defaultList(missingSections).isEmpty()) {
-            return "CV da bao phu day du cac section can thiet cho ATS.";
+            return "CV đã bao phủ đầy đủ các mục quan trọng.";
         }
 
-        return "CV dang thieu section: " + String.join(", ", missingSections) + ".";
+        return "CV đang thiếu các mục: " + String.join(", ", missingSections) + ".";
     }
 
     private String buildKeywordFeedback(
             List<String> keywordNotes,
-            List<String> missingKeywords
+            List<String> missingKeywords,
+            CvDomainProfile domainProfile
     ) {
 
-        String mode = "Scoring keyword theo ATS technical signals.";
-
+        String mode = "Chấm từ khóa theo rubric " + domainProfile.getRubricName() + ".";
         String notes = String.join(" ", defaultList(keywordNotes));
 
         if (defaultList(missingKeywords).isEmpty()) {
             return mode + " " + notes;
         }
 
-        return mode + " " + notes + " Missing keywords: " + String.join(", ", missingKeywords) + ".";
+        return mode + " " + notes + " Từ khóa còn thiếu: " + String.join(", ", missingKeywords) + ".";
     }
 
     private String buildContentFeedback(
-            List<String> contentIssues
+            List<String> contentIssues,
+            CvDomainProfile domainProfile
     ) {
 
         if (defaultList(contentIssues).isEmpty()) {
-            return "Noi dung CV da the hien tuong doi ro impact va ky nang thuc thi.";
+            return "Nội dung CV đã thể hiện khá rõ tác động công việc theo domain " + domainProfile.getDomain().label().toLowerCase(Locale.ROOT) + ".";
         }
 
         return String.join(" ", contentIssues.stream().limit(3).toList());
+    }
+
+    private String buildContentSuggestion(
+            CvDomainProfile domainProfile
+    ) {
+        return switch (domainProfile.getDomain()) {
+            case TECH -> "Viết thành tựu theo mẫu: Hành động + Công nghệ + Kết quả (định lượng).";
+            case ANALYTICS -> "Thể hiện rõ dữ liệu, phương pháp phân tích và tác động business bằng KPI.";
+            case SALES -> "Nhấn mạnh KPI, doanh thu, tỷ lệ chuyển đổi và quy mô khách hàng.";
+            case MARKETING -> "Bổ sung campaign metrics như CTR, CPL, ROAS và kết quả tăng trưởng.";
+            case HR -> "Thể hiện rõ quy mô tuyển dụng/nhân sự và mức độ làm chủ quy trình HR.";
+            case GENERAL -> "Mô tả kinh nghiệm theo cấu trúc: Bối cảnh + Hành động + Kết quả định lượng.";
+        };
     }
 
     private String truncateCvText(

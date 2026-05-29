@@ -2,14 +2,17 @@ package com.haunc0716.fithire.service.cvscoring;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.haunc0716.fithire.enums.AiUseCase;
+import com.haunc0716.fithire.enums.CvDomain;
 import com.haunc0716.fithire.service.InterviewAiClient;
 import com.haunc0716.fithire.service.cvscoring.model.AiFeedbackResult;
 import com.haunc0716.fithire.service.cvscoring.model.AtsAnalysisResult;
+import com.haunc0716.fithire.service.cvscoring.model.CvDomainProfile;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -23,11 +26,12 @@ public class DefaultAiFeedbackService
     public AiFeedbackResult generateFeedback(
             AtsAnalysisResult atsAnalysisResult,
             String jobDescription,
+            CvDomainProfile domainProfile,
             Long userId,
             String referenceId
     ) {
 
-        String prompt = buildPrompt(atsAnalysisResult);
+        String prompt = buildPrompt(atsAnalysisResult, domainProfile);
 
         try {
             String rawJson =
@@ -41,21 +45,24 @@ public class DefaultAiFeedbackService
             AiFeedbackResult feedbackResult =
                     objectMapper.readValue(rawJson, AiFeedbackResult.class);
 
-            return normalizeFeedback(feedbackResult, atsAnalysisResult);
+            return normalizeFeedback(feedbackResult, atsAnalysisResult, domainProfile);
         } catch (Exception ignored) {
-            return fallbackFeedback(atsAnalysisResult);
+            return fallbackFeedback(atsAnalysisResult, domainProfile);
         }
     }
 
     private String buildPrompt(
-            AtsAnalysisResult atsAnalysisResult
+            AtsAnalysisResult atsAnalysisResult,
+            CvDomainProfile domainProfile
     ) {
-
         return """
-                Ban la chuyen gia ATS Resume Reviewer.
-                Nhiem vu cua ban: viet nhan xet CV NGAN GON, TU NHIEN, CHUYEN NGHIEP bang TIENG VIET.
+                Bạn là chuyên gia ATS Resume Reviewer cho CV lĩnh vực %s.
+                Nhiệm vụ: viết nhận xét CV NGẮN GỌN, TỰ NHIÊN, CHUYÊN NGHIỆP bằng TIẾNG VIỆT có dấu.
 
-                Du lieu ATS:
+                Trọng tâm theo domain:
+                %s
+
+                Dữ liệu ATS:
                 - Total Score: %d
                 - Format Score: %d
                 - Section Score: %d
@@ -66,21 +73,23 @@ public class DefaultAiFeedbackService
                 - Detected Skills: %s
                 - Content Issues: %s
 
-                Hay tao phan hoi dang JSON voi dung schema:
+                Hãy tạo phản hồi đúng JSON schema:
                 {
                   "strengths": ["..."],
                   "weaknesses": ["..."],
                   "suggestions": ["..."]
                 }
 
-                Quy tac:
-                - strengths: 2-4 y, ro rang, tich cuc nhung thuc te.
-                - weaknesses: 2-4 y, neu diem yeu cu the.
-                - suggestions: 3-6 y, hanh dong cu the, uu tien tang ATS score.
-                - Khong them key nao khac.
-                - Khong markdown, khong giai thich them.
+                Quy tắc:
+                - strengths: 2-4 ý, rõ ràng, tích cực nhưng thực tế.
+                - weaknesses: 2-4 ý, nêu điểm yếu cụ thể theo đúng domain.
+                - suggestions: 3-6 ý, hành động cụ thể, ưu tiên tăng ATS score.
+                - Không thêm key nào khác.
+                - Không markdown, không giải thích thêm.
                 - Return ONLY valid JSON.
                 """.formatted(
+                domainProfile.getDomain().label(),
+                toFocusLines(domainProfile.getAiFocusAreas()),
                 atsAnalysisResult.getTotalScore(),
                 atsAnalysisResult.getFormatScore(),
                 atsAnalysisResult.getSectionScore(),
@@ -95,11 +104,11 @@ public class DefaultAiFeedbackService
 
     private AiFeedbackResult normalizeFeedback(
             AiFeedbackResult feedbackResult,
-            AtsAnalysisResult atsAnalysisResult
+            AtsAnalysisResult atsAnalysisResult,
+            CvDomainProfile domainProfile
     ) {
-
         if (feedbackResult == null) {
-            return fallbackFeedback(atsAnalysisResult);
+            return fallbackFeedback(atsAnalysisResult, domainProfile);
         }
 
         List<String> strengths = sanitizeLines(feedbackResult.getStrengths());
@@ -113,7 +122,7 @@ public class DefaultAiFeedbackService
             weaknesses = sanitizeLines(atsAnalysisResult.getWeaknesses());
         }
         if (suggestions.isEmpty()) {
-            suggestions = buildFallbackSuggestions(atsAnalysisResult);
+            suggestions = buildFallbackSuggestions(atsAnalysisResult, domainProfile);
         }
 
         return AiFeedbackResult.builder()
@@ -124,28 +133,28 @@ public class DefaultAiFeedbackService
     }
 
     private AiFeedbackResult fallbackFeedback(
-            AtsAnalysisResult atsAnalysisResult
+            AtsAnalysisResult atsAnalysisResult,
+            CvDomainProfile domainProfile
     ) {
-
         return AiFeedbackResult.builder()
                 .strengths(sanitizeLines(atsAnalysisResult.getStrengths()))
                 .weaknesses(sanitizeLines(atsAnalysisResult.getWeaknesses()))
-                .suggestions(buildFallbackSuggestions(atsAnalysisResult))
+                .suggestions(buildFallbackSuggestions(atsAnalysisResult, domainProfile))
                 .build();
     }
 
     private List<String> buildFallbackSuggestions(
-            AtsAnalysisResult atsAnalysisResult
+            AtsAnalysisResult atsAnalysisResult,
+            CvDomainProfile domainProfile
     ) {
-
         List<String> suggestions = new ArrayList<>();
 
         if (!sanitizeLines(atsAnalysisResult.getMissingSections()).isEmpty()) {
-            suggestions.add("Bo sung day du cac muc con thieu: " + joinList(atsAnalysisResult.getMissingSections()) + ".");
+            suggestions.add("Bổ sung đầy đủ các mục còn thiếu: " + joinList(atsAnalysisResult.getMissingSections()) + ".");
         }
 
         if (!sanitizeLines(atsAnalysisResult.getMissingKeywords()).isEmpty()) {
-            suggestions.add("Can nhac them cac tu khoa con thieu neu co kinh nghiem thuc te: " + joinList(atsAnalysisResult.getMissingKeywords()) + ".");
+            suggestions.add("Bổ sung từ khóa theo domain " + domainProfile.getDomain().label().toLowerCase(Locale.ROOT) + " nếu có kinh nghiệm thực tế: " + joinList(atsAnalysisResult.getMissingKeywords()) + ".");
         }
 
         if (!sanitizeLines(atsAnalysisResult.getContentIssues()).isEmpty()) {
@@ -157,15 +166,41 @@ public class DefaultAiFeedbackService
             );
         }
 
-        suggestions.add("Viet moi kinh nghiem theo mau: hanh dong + cong nghe + ket qua dinh luong.");
-
+        suggestions.add(defaultDomainSuggestion(domainProfile.getDomain()));
         return sanitizeLines(suggestions);
+    }
+
+    private String defaultDomainSuggestion(
+            CvDomain domain
+    ) {
+        return switch (domain) {
+            case TECH -> "Viết kinh nghiệm theo mẫu: Hành động + Công nghệ + Kết quả định lượng (hiệu năng/quy mô).";
+            case ANALYTICS -> "Nêu rõ dữ liệu đầu vào, phương pháp phân tích và tác động business bằng KPI cụ thể.";
+            case SALES -> "Nêu rõ KPI, doanh thu, tỷ lệ chuyển đổi và quy mô tệp khách hàng bạn phụ trách.";
+            case MARKETING -> "Bổ sung campaign metrics như CTR, CPL, ROAS và kết quả tăng trưởng theo từng kênh.";
+            case HR -> "Thể hiện rõ quy mô tuyển dụng/nhân sự, time-to-hire và mức độ ownership quy trình HR.";
+            case GENERAL -> "Viết kinh nghiệm theo cấu trúc: Bối cảnh + Hành động + Kết quả định lượng.";
+        };
+    }
+
+    private String toFocusLines(
+            List<String> focusAreas
+    ) {
+        List<String> safeAreas = sanitizeLines(focusAreas);
+        if (safeAreas.isEmpty()) {
+            return "- Tập trung vào mức độ rõ ràng, số liệu và tính phù hợp của CV.";
+        }
+
+        List<String> lines = new ArrayList<>();
+        for (String area : safeAreas) {
+            lines.add("- " + area);
+        }
+        return String.join("\n", lines);
     }
 
     private List<String> sanitizeLines(
             List<String> lines
     ) {
-
         if (lines == null) {
             return List.of();
         }
@@ -174,17 +209,16 @@ public class DefaultAiFeedbackService
                 .map(line -> line == null ? "" : line.trim())
                 .filter(line -> !line.isBlank())
                 .distinct()
-                .limit(8)
+                .limit(10)
                 .toList();
     }
 
     private String joinList(
             List<String> values
     ) {
-
         List<String> safeValues = sanitizeLines(values);
         if (safeValues.isEmpty()) {
-            return "(none)";
+            return "(không có)";
         }
 
         return String.join(", ", safeValues);
