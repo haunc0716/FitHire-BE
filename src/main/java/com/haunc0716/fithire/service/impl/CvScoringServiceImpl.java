@@ -3,10 +3,12 @@ package com.haunc0716.fithire.service.impl;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringDetailResponse;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringHistoryItemResponse;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringResponse;
+import com.haunc0716.fithire.dto.subscription.request.ConsumeUsageRequest;
 import com.haunc0716.fithire.entity.CvScoringDetail;
 import com.haunc0716.fithire.entity.CvScoringFeedback;
 import com.haunc0716.fithire.entity.CvScoringSession;
 import com.haunc0716.fithire.entity.User;
+import com.haunc0716.fithire.enums.FeatureCode;
 import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.enums.CvScoringStatus;
 import com.haunc0716.fithire.enums.FeedbackType;
@@ -16,6 +18,7 @@ import com.haunc0716.fithire.repository.CvScoringSessionRepository;
 import com.haunc0716.fithire.service.CvScoringService;
 import com.haunc0716.fithire.service.CvTextExtractorService;
 import com.haunc0716.fithire.service.InterviewAiClient;
+import com.haunc0716.fithire.service.UsageTrackingService;
 import com.haunc0716.fithire.service.UserService;
 import com.haunc0716.fithire.service.cvscoring.AiFeedbackService;
 import com.haunc0716.fithire.service.cvscoring.AtsScoringService;
@@ -62,8 +65,10 @@ public class CvScoringServiceImpl
     private final CvScoringFeedbackRepository feedbackRepository;
 
     private final UserService userService;
+    private final UsageTrackingService usageTrackingService;
 
     @Override
+    @jakarta.transaction.Transactional
     public CvScoringResponse scoreCv(
             Long userId,
             MultipartFile file
@@ -72,6 +77,8 @@ public class CvScoringServiceImpl
         FileValidatorUtil.validate(file);
 
         User user = userService.getActiveUserOrThrow(userId);
+
+        usageTrackingService.consume(userId, new ConsumeUsageRequest(FeatureCode.CV_SCORING, 1));
 
         String extractedText = sanitizeForPersistence(
                 cvTextExtractorService.extractText(file)

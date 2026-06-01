@@ -1,33 +1,43 @@
 package com.haunc0716.fithire.service;
 
 import com.haunc0716.fithire.dto.subscription.request.CheckoutRequest;
+import com.haunc0716.fithire.dto.subscription.request.SubscriptionFeatureUpsertRequest;
 import com.haunc0716.fithire.dto.subscription.request.SubscriptionUpsertRequest;
+import com.haunc0716.fithire.dto.subscription.response.AdminFeatureOptionResponse;
 import com.haunc0716.fithire.dto.subscription.response.AdminSubscriptionResponse;
 import com.haunc0716.fithire.dto.subscription.response.CheckoutResponse;
 import com.haunc0716.fithire.dto.subscription.response.MySubscriptionSnapshotResponse;
 import com.haunc0716.fithire.dto.subscription.response.SubscriptionPlanResponse;
 import com.haunc0716.fithire.dto.subscription.response.UserSubscriptionResponse;
+import com.haunc0716.fithire.entity.Feature;
 import com.haunc0716.fithire.entity.Payment;
 import com.haunc0716.fithire.entity.Subscription;
 import com.haunc0716.fithire.entity.SubscriptionFeature;
 import com.haunc0716.fithire.entity.User;
 import com.haunc0716.fithire.entity.UserSubscription;
 import com.haunc0716.fithire.enums.BillingType;
+import com.haunc0716.fithire.enums.FeatureCode;
+import com.haunc0716.fithire.enums.FeatureStatus;
+import com.haunc0716.fithire.enums.ResetPeriod;
 import com.haunc0716.fithire.enums.PaymentProvider;
 import com.haunc0716.fithire.enums.PaymentStatus;
 import com.haunc0716.fithire.enums.SubscriptionStatus;
 import com.haunc0716.fithire.enums.UserSubscriptionStatus;
 import com.haunc0716.fithire.exception.ApiException;
+import com.haunc0716.fithire.repository.FeatureRepository;
 import com.haunc0716.fithire.repository.PaymentRepository;
 import com.haunc0716.fithire.repository.SubscriptionFeatureRepository;
 import com.haunc0716.fithire.repository.SubscriptionRepository;
 import com.haunc0716.fithire.repository.UserSubscriptionRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +64,7 @@ public class SubscriptionService {
 
     private final SubscriptionRepository subscriptionRepository;
     private final SubscriptionFeatureRepository subscriptionFeatureRepository;
+    private final FeatureRepository featureRepository;
     private final UserSubscriptionRepository userSubscriptionRepository;
     private final PaymentRepository paymentRepository;
     private final UserService userService;
@@ -81,15 +92,41 @@ public class SubscriptionService {
 
     @Transactional(readOnly = true)
     public List<AdminSubscriptionResponse> getAllSubscriptionsForAdmin() {
-        return subscriptionRepository.findAllByOrderByDisplayOrderAscIdAsc()
+        List<Subscription> subscriptions = subscriptionRepository.findAllByOrderByDisplayOrderAscIdAsc();
+        if (subscriptions.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> subscriptionIds = subscriptions.stream().map(Subscription::getId).toList();
+        Map<Long, List<SubscriptionFeature>> featureMap = subscriptionFeatureRepository.findAllBySubscription_IdIn(subscriptionIds)
                 .stream()
-                .map(SubscriptionMapper::toAdminResponse)
+                .collect(Collectors.groupingBy(sf -> sf.getSubscription().getId()));
+
+        return subscriptions.stream()
+                .map(subscription -> SubscriptionMapper.toAdminResponse(
+                        subscription,
+                        featureMap.getOrDefault(subscription.getId(), Collections.emptyList())
+                ))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public AdminSubscriptionResponse getSubscriptionByIdForAdmin(Long id) {
-        return SubscriptionMapper.toAdminResponse(findSubscriptionByIdOrThrow(id));
+        Subscription subscription = findSubscriptionByIdOrThrow(id);
+        List<SubscriptionFeature> features = subscriptionFeatureRepository.findAllBySubscription_IdIn(List.of(id));
+        return SubscriptionMapper.toAdminResponse(subscription, features);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminFeatureOptionResponse> getActiveFeatureOptionsForAdmin() {
+        return featureRepository.findByStatusOrderByNameAsc(FeatureStatus.ACTIVE)
+                .stream()
+                .map(feature -> new AdminFeatureOptionResponse(
+                        feature.getCode().name(),
+                        feature.getName(),
+                        feature.getDescription()
+                ))
+                .toList();
     }
 
     @Transactional
@@ -104,7 +141,8 @@ public class SubscriptionService {
         Subscription subscription = new Subscription();
         applyAdminUpsert(subscription, request, normalizedCode);
         subscription = subscriptionRepository.save(subscription);
-        return SubscriptionMapper.toAdminResponse(subscription);
+        List<SubscriptionFeature> persistedFeatures = persistSubscriptionFeatures(subscription, request.features());
+        return SubscriptionMapper.toAdminResponse(subscription, persistedFeatures);
     }
 
     @Transactional
@@ -119,7 +157,8 @@ public class SubscriptionService {
         Subscription subscription = findSubscriptionByIdOrThrow(id);
         applyAdminUpsert(subscription, request, normalizedCode);
         subscription = subscriptionRepository.save(subscription);
-        return SubscriptionMapper.toAdminResponse(subscription);
+        List<SubscriptionFeature> persistedFeatures = persistSubscriptionFeatures(subscription, request.features());
+        return SubscriptionMapper.toAdminResponse(subscription, persistedFeatures);
     }
 
     @Transactional
@@ -442,6 +481,84 @@ public class SubscriptionService {
         subscription.setDisplayOrder(request.displayOrder());
         subscription.setBadgeLabel(normalizeText(request.badgeLabel()));
         subscription.setHighlighted(Boolean.TRUE.equals(request.highlighted()));
+    }
+
+    private List<SubscriptionFeature> persistSubscriptionFeatures(
+            Subscription subscription,
+            List<SubscriptionFeatureUpsertRequest> featureRequests
+    ) {
+        subscriptionFeatureRepository.deleteAllBySubscription_Id(subscription.getId());
+
+        if (featureRequests == null || featureRequests.isEmpty()) {
+            return List.of();
+        }
+
+        List<SubscriptionFeatureUpsertRequest> normalizedRequests = featureRequests.stream()
+                .filter(item -> item != null && item.featureCode() != null)
+                .toList();
+
+        if (normalizedRequests.isEmpty()) {
+            return List.of();
+        }
+
+        List<FeatureCode> requestedCodes = normalizedRequests.stream()
+                .map(SubscriptionFeatureUpsertRequest::featureCode)
+                .toList();
+
+        Set<FeatureCode> codeSet = new HashSet<>(requestedCodes);
+        List<Feature> availableFeatures = featureRepository.findByStatusAndCodeIn(FeatureStatus.ACTIVE, codeSet);
+        Map<FeatureCode, Feature> featureByCode = availableFeatures.stream()
+                .collect(Collectors.toMap(Feature::getCode, item -> item));
+
+        List<SubscriptionFeature> entities = new ArrayList<>();
+        for (SubscriptionFeatureUpsertRequest item : normalizedRequests) {
+            FeatureCode code = item.featureCode();
+            Feature feature = featureByCode.get(code);
+            if (feature == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Feature không hợp lệ hoặc chưa được kích hoạt: " + code);
+            }
+
+            SubscriptionFeature entity = SubscriptionFeature.builder()
+                    .subscription(subscription)
+                    .feature(feature)
+                    .usageLimit(parseUsageLimit(item.displayLimit(), Boolean.TRUE.equals(item.unlimited())))
+                    .resetPeriod(parseResetPeriod(item.displayLimit(), Boolean.TRUE.equals(item.unlimited())))
+                    .unlimited(Boolean.TRUE.equals(item.unlimited()))
+                    .build();
+            entities.add(entity);
+        }
+
+        return subscriptionFeatureRepository.saveAll(entities);
+    }
+
+    private Integer parseUsageLimit(String displayLimit, boolean unlimited) {
+        if (unlimited) {
+            return null;
+        }
+        if (displayLimit == null || displayLimit.isBlank()) {
+            return null;
+        }
+        String normalized = displayLimit.trim().toLowerCase(Locale.ROOT);
+        String numberPart = normalized.split("/")[0].trim();
+        try {
+            return Integer.valueOf(numberPart);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private ResetPeriod parseResetPeriod(String displayLimit, boolean unlimited) {
+        if (unlimited) {
+            return ResetPeriod.NONE;
+        }
+        if (displayLimit == null || displayLimit.isBlank()) {
+            return ResetPeriod.NONE;
+        }
+        String normalized = displayLimit.trim().toLowerCase(Locale.ROOT);
+        if (normalized.contains("/day") || normalized.contains("/ngày")) return ResetPeriod.DAILY;
+        if (normalized.contains("/month") || normalized.contains("/tháng")) return ResetPeriod.MONTHLY;
+        if (normalized.contains("/year") || normalized.contains("/năm")) return ResetPeriod.YEARLY;
+        return ResetPeriod.NONE;
     }
 
     private String normalizeText(String value) {

@@ -9,6 +9,8 @@ import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.exception.ForbiddenAccountException;
 import com.haunc0716.fithire.exception.UnauthorizedException;
 import com.haunc0716.fithire.repository.UserRepository;
+import com.haunc0716.fithire.repository.UserTagRepository;
+import com.haunc0716.fithire.entity.UserTag;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -43,6 +45,7 @@ public class UserServiceImpl implements UserService {
     private final Map<Long, CachedPasswordResetToken> passwordResetTokenCache = new ConcurrentHashMap<>();
 
     private final UserRepository userRepository;
+    private final UserTagRepository userTagRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthProperties authProperties;
     private final EmailVerificationService emailVerificationService;

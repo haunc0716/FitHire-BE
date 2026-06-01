@@ -7,13 +7,16 @@ import com.haunc0716.fithire.dto.subscription.response.EntitlementResponse;
 import com.haunc0716.fithire.entity.Feature;
 import com.haunc0716.fithire.entity.SubscriptionFeature;
 import com.haunc0716.fithire.entity.UsageTracking;
+import com.haunc0716.fithire.entity.User;
 import com.haunc0716.fithire.entity.UserSubscription;
+import com.haunc0716.fithire.enums.FeatureCode;
 import com.haunc0716.fithire.enums.FeatureStatus;
 import com.haunc0716.fithire.enums.ResetPeriod;
 import com.haunc0716.fithire.enums.UserSubscriptionStatus;
 import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.repository.SubscriptionFeatureRepository;
 import com.haunc0716.fithire.repository.UsageTrackingRepository;
+import com.haunc0716.fithire.repository.UserRepository;
 import com.haunc0716.fithire.repository.UserSubscriptionRepository;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -37,6 +40,7 @@ public class UsageTrackingService {
     private final UserSubscriptionRepository userSubscriptionRepository;
     private final SubscriptionFeatureRepository subscriptionFeatureRepository;
     private final UsageTrackingRepository usageTrackingRepository;
+    private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public EntitlementResponse getEntitlements(Long userId) {
@@ -70,6 +74,33 @@ public class UsageTrackingService {
     @Transactional
     public ConsumeUsageResponse consume(Long userId, ConsumeUsageRequest request) {
         Instant now = Instant.now();
+
+        // Check if feature is CV_SCORING and user has bonus scans
+        if (request.featureCode() == FeatureCode.CV_SCORING) {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found."));
+            if (user.getBonusCvScans() != null && user.getBonusCvScans() > 0) {
+                user.setBonusCvScans(user.getBonusCvScans() - 1);
+                userRepository.save(user);
+                return new ConsumeUsageResponse(
+                    "Đã sử dụng lượt quét thưởng. Bạn còn " + user.getBonusCvScans() + " lượt quét thưởng.",
+                    new EntitlementFeatureResponse(
+                        request.featureCode(),
+                        "Quét CV (Lượt thưởng)",
+                        "BONUS",
+                        "FitHire Bonus",
+                        false,
+                        user.getBonusCvScans() + 1,
+                        1,
+                        user.getBonusCvScans(),
+                        null,
+                        null,
+                        null
+                    )
+                );
+            }
+        }
+
         List<UserSubscription> activeSubscriptions = userSubscriptionRepository.findActiveByUserAndStatus(
                 userId,
                 UserSubscriptionStatus.ACTIVE,

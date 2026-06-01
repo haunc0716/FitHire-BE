@@ -1,0 +1,3 @@
+ALTER TABLE users
+ADD COLUMN bonus_cv_scans INT DEFAULT 0,
+ADD COLUMN cultural_fit_rewarded BOOLEAN DEFAULT FALSE;
