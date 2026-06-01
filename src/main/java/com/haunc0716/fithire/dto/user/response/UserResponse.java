@@ -14,9 +14,17 @@ public record UserResponse(
         Role role,
         UserStatus status,
     Instant lastLoginAt,
-    Instant createdAt
+    Instant createdAt,
+    Boolean culturalFitCompleted,
+    String primaryCulture,
+    Integer freeCvScansBalance,
+    Boolean freeCvScansGranted
 ) {
     public static UserResponse from(User user) {
+        return from(user, null);
+    }
+
+    public static UserResponse from(User user, String primaryCulture) {
         boolean verified = Boolean.TRUE.equals(user.getEmailVerified());
         return new UserResponse(
                 user.getId(),
@@ -27,7 +35,11 @@ public record UserResponse(
                 user.getRole(),
                 user.getStatus(),
         user.getLastLoginAt(),
-        user.getCreatedAt()
+        user.getCreatedAt(),
+        user.getHasTag(),
+        primaryCulture,
+        user.getBonusCvScans(),
+        user.getCulturalFitRewarded()
         );
     }
 }

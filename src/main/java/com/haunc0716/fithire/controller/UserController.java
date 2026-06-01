@@ -4,11 +4,14 @@ import com.haunc0716.fithire.configuration.AuthUserPrincipal;
 import com.haunc0716.fithire.dto.user.request.UpdateProfileRequest;
 import com.haunc0716.fithire.dto.user.response.UserResponse;
 import com.haunc0716.fithire.entity.User;
+import com.haunc0716.fithire.entity.UserTag;
 import com.haunc0716.fithire.exception.UnauthorizedException;
+import com.haunc0716.fithire.repository.UserTagRepository;
 import com.haunc0716.fithire.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.Comparator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;
+    private final UserTagRepository userTagRepository;
 
     @GetMapping("/me")
     @Operation(
@@ -37,7 +41,14 @@ public class UserController {
         }
 
         User user = userService.getActiveUserOrThrow(principal.userId());
-        return ResponseEntity.ok(UserResponse.from(user));
+
+        String primaryCulture = userTagRepository.findByUserId(user.getId()).stream()
+                .filter(ut -> ut.getTag() != null && ut.getTag().getCultureType() != null)
+                .max(Comparator.comparing(UserTag::getScore))
+                .map(ut -> ut.getTag().getCultureType().name())
+                .orElse(null);
+
+        return ResponseEntity.ok(UserResponse.from(user, primaryCulture));
     }
 
     @PutMapping("/me")

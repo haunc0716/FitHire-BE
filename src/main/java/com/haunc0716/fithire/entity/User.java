@@ -64,6 +64,14 @@ public class User {
     @Column(name = "has_tag", nullable = false)
     private Boolean hasTag;
 
+    @Column(name = "bonus_cv_scans")
+    @Builder.Default
+    private Integer bonusCvScans = 0;
+
+    @Column(name = "cultural_fit_rewarded")
+    @Builder.Default
+    private Boolean culturalFitRewarded = false;
+
     @Column(name = "email_verification_code_hash", length = 64)
     private String emailVerificationCodeHash;
 

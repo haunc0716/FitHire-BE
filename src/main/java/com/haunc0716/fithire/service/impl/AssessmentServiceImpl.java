@@ -143,9 +143,16 @@ public class AssessmentServiceImpl implements AssessmentService {
         assignTags(user, topCultures, scores);
 
         user.setHasTag(userTagRepository.existsByUserId(user.getId()));
+
+        // Award 2 free CV scans if not already rewarded
+        if (user.getCulturalFitRewarded() == null || !user.getCulturalFitRewarded()) {
+            user.setBonusCvScans(user.getBonusCvScans() == null ? 2 : user.getBonusCvScans() + 2);
+            user.setCulturalFitRewarded(true);
+        }
+
         userRepository.save(user);
 
-        return new SubmitAssessmentResponse(savedAttempt.getId(), primary, secondary, hybrid, scores, user.getHasTag());
+        return new SubmitAssessmentResponse(savedAttempt.getId(), true, user.getHasTag());
     }
 
     private void assignTags(User user, List<CultureType> topCultures, Map<CultureType, Integer> scores) {
