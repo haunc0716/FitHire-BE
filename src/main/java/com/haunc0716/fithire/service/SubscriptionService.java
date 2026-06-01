@@ -165,15 +165,10 @@ public class SubscriptionService {
     public void deleteSubscription(Long id) {
         Subscription subscription = findSubscriptionByIdOrThrow(id);
 
-        if (userSubscriptionRepository.existsBySubscription_Id(id)) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "Không thể xóa gói vì đã phát sinh đăng ký của người dùng."
-            );
-        }
-
-        subscriptionFeatureRepository.deleteAllBySubscription_Id(id);
-        subscriptionRepository.delete(subscription);
+        // Soft delete: keep the record for existing UserSubscriptions, but hide it from everyone
+        subscription.setDeleted(true);
+        subscription.setStatus(SubscriptionStatus.INACTIVE);
+        subscriptionRepository.save(subscription);
     }
 
     @Transactional
@@ -459,7 +454,8 @@ public class SubscriptionService {
 
     private Subscription findSubscriptionByIdOrThrow(Long id) {
         return subscriptionRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy gói subscription."));
+                .filter(s -> !Boolean.TRUE.equals(s.getDeleted()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy gói subscription hoặc gói đã bị xóa."));
     }
 
     private String normalizeCode(String code) {
