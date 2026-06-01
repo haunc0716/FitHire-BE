@@ -165,10 +165,19 @@ public class SubscriptionService {
     public void deleteSubscription(Long id) {
         Subscription subscription = findSubscriptionByIdOrThrow(id);
 
-        // Soft delete: keep the record for existing UserSubscriptions, but hide it from everyone
-        subscription.setDeleted(true);
-        subscription.setStatus(SubscriptionStatus.INACTIVE);
-        subscriptionRepository.save(subscription);
+        // Check if there are any user subscriptions associated with this package
+        if (userSubscriptionRepository.existsBySubscription_Id(id)) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Không thể xóa gói dịch vụ vì đã có người dùng đăng ký. Vui lòng vô hiệu hóa gói thay vì xóa."
+            );
+        }
+
+        // Delete related SubscriptionFeature records first to avoid foreign key constraint violation
+        subscriptionFeatureRepository.deleteAllBySubscription_Id(id);
+
+        // Hard delete: remove the record from database since no user has subscribed to it
+        subscriptionRepository.delete(subscription);
     }
 
     @Transactional
