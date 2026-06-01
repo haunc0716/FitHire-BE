@@ -146,7 +146,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
 
         Map<String, Subscription> map = new HashMap<>();
         for (SubscriptionSeed seed : seeds) {
-            Subscription subscription = subscriptionRepository.findByCodeIgnoreCase(seed.code())
+            Subscription subscription = subscriptionRepository.findAnyByCodeIgnoreCase(seed.code())
                     .orElseGet(Subscription::new);
 
             subscription.setCode(seed.code().toUpperCase(Locale.ROOT));
@@ -163,6 +163,7 @@ public class SubscriptionBootstrapService implements ApplicationRunner {
             subscription.setDisplayOrder(seed.displayOrder());
             subscription.setBadgeLabel(seed.badgeLabel());
             subscription.setHighlighted(seed.highlighted());
+            subscription.setDeleted(false);
             subscription = subscriptionRepository.save(subscription);
 
             map.put(subscription.getCode(), subscription);

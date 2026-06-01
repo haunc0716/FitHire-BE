@@ -165,14 +165,18 @@ public class SubscriptionService {
     public void deleteSubscription(Long id) {
         Subscription subscription = findSubscriptionByIdOrThrow(id);
 
+        // Check if there are any user subscriptions associated with this package
         if (userSubscriptionRepository.existsBySubscription_Id(id)) {
             throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "Không thể xóa gói vì đã phát sinh đăng ký của người dùng."
+                    HttpStatus.BAD_REQUEST,
+                    "Không thể xóa gói dịch vụ vì đã có người dùng đăng ký. Vui lòng vô hiệu hóa gói thay vì xóa."
             );
         }
 
+        // Delete related SubscriptionFeature records first to avoid foreign key constraint violation
         subscriptionFeatureRepository.deleteAllBySubscription_Id(id);
+
+        // Hard delete: remove the record from database since no user has subscribed to it
         subscriptionRepository.delete(subscription);
     }
 
@@ -459,7 +463,8 @@ public class SubscriptionService {
 
     private Subscription findSubscriptionByIdOrThrow(Long id) {
         return subscriptionRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy gói subscription."));
+                .filter(s -> !Boolean.TRUE.equals(s.getDeleted()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy gói subscription hoặc gói đã bị xóa."));
     }
 
     private String normalizeCode(String code) {

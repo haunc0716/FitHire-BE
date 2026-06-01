@@ -85,6 +85,10 @@ public class Subscription {
     @Column(name = "is_highlighted", nullable = false)
     private Boolean highlighted;
 
+    @Column(name = "is_deleted", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private Boolean deleted = false;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
