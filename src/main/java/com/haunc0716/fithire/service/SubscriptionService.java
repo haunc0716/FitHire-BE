@@ -29,6 +29,7 @@ import com.haunc0716.fithire.repository.PaymentRepository;
 import com.haunc0716.fithire.repository.SubscriptionFeatureRepository;
 import com.haunc0716.fithire.repository.SubscriptionRepository;
 import com.haunc0716.fithire.repository.UserSubscriptionRepository;
+import com.haunc0716.fithire.repository.UsageTrackingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,6 +70,7 @@ public class SubscriptionService {
     private final PaymentRepository paymentRepository;
     private final UserService userService;
     private final PayOSService payOSService;
+    private final UsageTrackingRepository usageTrackingRepository;
 
     @Transactional(readOnly = true)
     public List<SubscriptionPlanResponse> getActivePlans() {
@@ -165,19 +167,16 @@ public class SubscriptionService {
     public void deleteSubscription(Long id) {
         Subscription subscription = findSubscriptionByIdOrThrow(id);
 
-        // Check if there are any user subscriptions associated with this package
-        if (userSubscriptionRepository.existsBySubscription_Id(id)) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "Không thể xóa gói dịch vụ vì đã có người dùng đăng ký. Vui lòng vô hiệu hóa gói thay vì xóa."
-            );
-        }
-
-        // Delete related SubscriptionFeature records first to avoid foreign key constraint violation
-        subscriptionFeatureRepository.deleteAllBySubscription_Id(id);
-
-        // Hard delete: remove the record from database since no user has subscribed to it
-        subscriptionRepository.delete(subscription);
+        // Soft delete: chỉ đánh dấu deleted=true, KHÔNG xóa khỏi DB.
+        // Lý do: bảng user_subscriptions và payments có FK trỏ tới subscription
+        // nên nếu hard-delete sẽ vi phạm FK constraint. Soft-delete giữ nguyên
+        // dữ liệu lịch sử cho user đã đăng ký, đồng thời:
+        //   - Repository đã filter deleted=false nên gói sẽ tự ẩn khỏi
+        //     trang pricing của user và khỏi danh sách quản lý của admin.
+        //   - Admin có thể tạo lại gói với cùng code sau này nếu cần.
+        subscription.setDeleted(true);
+        subscription.setStatus(SubscriptionStatus.INACTIVE);
+        subscriptionRepository.save(subscription);
     }
 
     @Transactional
@@ -425,6 +424,41 @@ public class SubscriptionService {
             if (subscription.getEndDate() != null && !subscription.getEndDate().isAfter(now)) {
                 subscription.setStatus(UserSubscriptionStatus.EXPIRED);
                 subscription.setAutoRenew(false);
+            } else if (!subscription.getSubscription().getCode().equalsIgnoreCase("FREE")) {
+                List<SubscriptionFeature> sfList = subscriptionFeatureRepository.findAllBySubscription_IdIn(List.of(subscription.getSubscription().getId()));
+                if (!sfList.isEmpty()) {
+                    boolean hasNoneResetFeature = sfList.stream().anyMatch(sf -> sf.getResetPeriod() == ResetPeriod.NONE);
+                    if (hasNoneResetFeature) {
+                        boolean allExhausted = true;
+                        for (SubscriptionFeature sf : sfList) {
+                            if (sf.getResetPeriod() != ResetPeriod.NONE) {
+                                continue;
+                            }
+                            if (Boolean.TRUE.equals(sf.getUnlimited())) {
+                                allExhausted = false;
+                                break;
+                            }
+                            int used = usageTrackingRepository.findByUserSubscription_IdAndFeature_IdAndPeriodStartAndPeriodEnd(
+                                            subscription.getId(),
+                                            sf.getFeature().getId(),
+                                            subscription.getStartDate() == null ? subscription.getCreatedAt() : subscription.getStartDate(),
+                                            Instant.parse("9999-12-31T23:59:59Z")
+                                    )
+                                    .map(ut -> ut.getUsedCount())
+                                    .orElse(0);
+                            Integer limit = sf.getUsageLimit();
+                            if (limit == null || used < limit) {
+                                allExhausted = false;
+                                break;
+                            }
+                        }
+                        if (allExhausted) {
+                            subscription.setStatus(UserSubscriptionStatus.EXPIRED);
+                            subscription.setAutoRenew(false);
+                            subscription.setEndDate(now);
+                        }
+                    }
+                }
             }
         }
 
