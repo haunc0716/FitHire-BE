@@ -12,7 +12,7 @@ public record AnswerResponse(
         String content,
         LocalDateTime createdAt
 ) {
-    public record AdminInfo(UUID adminId, String fullName, String email) {}
+    public record AdminInfo(Long adminId, String fullName, String email) {}
 
     public static AnswerResponse from(Answer a, User admin) {
         return new AnswerResponse(
