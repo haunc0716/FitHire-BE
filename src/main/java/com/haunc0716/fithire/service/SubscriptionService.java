@@ -29,6 +29,7 @@ import com.haunc0716.fithire.repository.PaymentRepository;
 import com.haunc0716.fithire.repository.SubscriptionFeatureRepository;
 import com.haunc0716.fithire.repository.SubscriptionRepository;
 import com.haunc0716.fithire.repository.UserSubscriptionRepository;
+import com.haunc0716.fithire.repository.UsageTrackingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,6 +70,7 @@ public class SubscriptionService {
     private final PaymentRepository paymentRepository;
     private final UserService userService;
     private final PayOSService payOSService;
+    private final UsageTrackingRepository usageTrackingRepository;
 
     @Transactional(readOnly = true)
     public List<SubscriptionPlanResponse> getActivePlans() {
@@ -425,6 +427,41 @@ public class SubscriptionService {
             if (subscription.getEndDate() != null && !subscription.getEndDate().isAfter(now)) {
                 subscription.setStatus(UserSubscriptionStatus.EXPIRED);
                 subscription.setAutoRenew(false);
+            } else if (!subscription.getSubscription().getCode().equalsIgnoreCase("FREE")) {
+                List<SubscriptionFeature> sfList = subscriptionFeatureRepository.findAllBySubscription_IdIn(List.of(subscription.getSubscription().getId()));
+                if (!sfList.isEmpty()) {
+                    boolean hasNoneResetFeature = sfList.stream().anyMatch(sf -> sf.getResetPeriod() == ResetPeriod.NONE);
+                    if (hasNoneResetFeature) {
+                        boolean allExhausted = true;
+                        for (SubscriptionFeature sf : sfList) {
+                            if (sf.getResetPeriod() != ResetPeriod.NONE) {
+                                continue;
+                            }
+                            if (Boolean.TRUE.equals(sf.getUnlimited())) {
+                                allExhausted = false;
+                                break;
+                            }
+                            int used = usageTrackingRepository.findByUserSubscription_IdAndFeature_IdAndPeriodStartAndPeriodEnd(
+                                            subscription.getId(),
+                                            sf.getFeature().getId(),
+                                            subscription.getStartDate() == null ? subscription.getCreatedAt() : subscription.getStartDate(),
+                                            Instant.parse("9999-12-31T23:59:59Z")
+                                    )
+                                    .map(ut -> ut.getUsedCount())
+                                    .orElse(0);
+                            Integer limit = sf.getUsageLimit();
+                            if (limit == null || used < limit) {
+                                allExhausted = false;
+                                break;
+                            }
+                        }
+                        if (allExhausted) {
+                            subscription.setStatus(UserSubscriptionStatus.EXPIRED);
+                            subscription.setAutoRenew(false);
+                            subscription.setEndDate(now);
+                        }
+                    }
+                }
             }
         }
 
