@@ -60,7 +60,13 @@ public class AdminSubscriptionController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Xóa gói dịch vụ", description = "Xóa gói nếu chưa phát sinh đăng ký người dùng.")
+    @Operation(
+            summary = "Xóa (ẩn) gói dịch vụ",
+            description = "Soft-delete: đánh dấu deleted=true, status=INACTIVE. "
+                    + "Cho phép xóa ngay cả khi đã có user đăng ký, "
+                    + "tránh vi phạm FK constraint từ user_subscriptions và payments. "
+                    + "Gói sẽ tự ẩn khỏi trang pricing của user và khỏi danh sách quản lý."
+    )
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         subscriptionService.deleteSubscription(id);
         return ResponseEntity.noContent().build();

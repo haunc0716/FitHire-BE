@@ -167,19 +167,16 @@ public class SubscriptionService {
     public void deleteSubscription(Long id) {
         Subscription subscription = findSubscriptionByIdOrThrow(id);
 
-        // Check if there are any user subscriptions associated with this package
-        if (userSubscriptionRepository.existsBySubscription_Id(id)) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "Không thể xóa gói dịch vụ vì đã có người dùng đăng ký. Vui lòng vô hiệu hóa gói thay vì xóa."
-            );
-        }
-
-        // Delete related SubscriptionFeature records first to avoid foreign key constraint violation
-        subscriptionFeatureRepository.deleteAllBySubscription_Id(id);
-
-        // Hard delete: remove the record from database since no user has subscribed to it
-        subscriptionRepository.delete(subscription);
+        // Soft delete: chỉ đánh dấu deleted=true, KHÔNG xóa khỏi DB.
+        // Lý do: bảng user_subscriptions và payments có FK trỏ tới subscription
+        // nên nếu hard-delete sẽ vi phạm FK constraint. Soft-delete giữ nguyên
+        // dữ liệu lịch sử cho user đã đăng ký, đồng thời:
+        //   - Repository đã filter deleted=false nên gói sẽ tự ẩn khỏi
+        //     trang pricing của user và khỏi danh sách quản lý của admin.
+        //   - Admin có thể tạo lại gói với cùng code sau này nếu cần.
+        subscription.setDeleted(true);
+        subscription.setStatus(SubscriptionStatus.INACTIVE);
+        subscriptionRepository.save(subscription);
     }
 
     @Transactional
