@@ -1,8 +1,11 @@
 package com.haunc0716.fithire.repository;
 
 import com.haunc0716.fithire.entity.User;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
@@ -11,5 +14,23 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByGoogleId(String googleId);
 
     Optional<User> findByPasswordResetTokenHash(String passwordResetTokenHash);
+
+    @Query(value = """
+        SELECT DATE(created_at) as date, COUNT(*) as count 
+        FROM users 
+        GROUP BY DATE(created_at) 
+        ORDER BY DATE(created_at) DESC 
+        LIMIT 30
+        """, nativeQuery = true)
+    List<Object[]> countUsersByCreatedAt();
+
+    @Query(value = """
+        SELECT DATE(created_at) as date, COUNT(*) as count 
+        FROM users 
+        WHERE created_at >= ?1 AND created_at < ?2 
+        GROUP BY DATE(created_at) 
+        ORDER BY DATE(created_at) ASC
+        """, nativeQuery = true)
+    List<Object[]> countUsersByDateRange(Instant from, Instant to);
 
 }
