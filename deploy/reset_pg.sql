@@ -1,0 +1,2 @@
+ALTER USER postgres WITH PASSWORD '12345';
+SELECT 'OK' as status;

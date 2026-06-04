@@ -1,0 +1,48 @@
+# =========================================================
+# .dockerignore - Files NOT to send to Docker build context
+# =========================================================
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.project
+.classpath
+.settings/
+
+# Maven build artifacts
+target/
+build/
+.mvn/wrapper/maven-wrapper.jar
+
+# Logs
+*.log
+logs/
+
+# Environment files (NEVER bake secrets into image)
+.env
+.env.*
+!.env.example
+
+# Documentation (optional - keep README in image for debugging)
+README.md
+LOGIN_GOOGLE_NOTE.md
+SUBSCRIPTION_PHASE2_NOTE.md
+deploy/
+docker-compose*.yml
+Dockerfile
+.dockerignore
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Test resources
+src/test/
