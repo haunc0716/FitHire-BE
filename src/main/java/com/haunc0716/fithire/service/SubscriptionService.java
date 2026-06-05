@@ -63,6 +63,12 @@ public class SubscriptionService {
     @Value("${app.payos.cancel-url}")
     private String payosCancelUrl;
 
+    // Webhook URL public den backend de PayOS server goi cap nhat trang thai.
+    // Phai la URL cong khai (https://...) moi hoat dong tren moi truong deploy.
+    // Neu khong cau hinh, PayOS se su dung webhook mac dinh tren dashboard.
+    @Value("${app.payos.webhook-url:}")
+    private String payosWebhookUrl;
+
     private final SubscriptionRepository subscriptionRepository;
     private final SubscriptionFeatureRepository subscriptionFeatureRepository;
     private final FeatureRepository featureRepository;
@@ -273,6 +279,13 @@ public class SubscriptionService {
                         .cancelUrl(payosCancelUrl)
                         .items(List.of(item))
                         .build();
+
+                // Neu admin cau hinh webhook URL public, set vao request.
+                // Dung reflection de tuong thich voi cac phien ban PayOS SDK khac nhau
+                // (co the method se duoc them trong tuong lai).
+                if (payosWebhookUrl != null && !payosWebhookUrl.isBlank()) {
+                    setWebhookUrlIfSupported(paymentData, payosWebhookUrl.trim());
+                }
 
                 CreatePaymentLinkResponse data = payOSService.getPayOS().paymentRequests().create(paymentData);
 
@@ -673,5 +686,25 @@ public class SubscriptionService {
     private boolean isPrimaryTierRecurring(Subscription subscription) {
         return subscription.getBillingType() == BillingType.RECURRING
                 && SubscriptionTierResolver.isPrimaryPaidTier(subscription);
+    }
+
+    /**
+     * Reflection helper: set webhookUrl cho CreatePaymentLinkRequest neu field
+     * ton tai trong phien ban PayOS SDK hien tai. Mot so phien ban cu co the
+     * khong co field nay — khi do se bi bo qua va PayOS se dung webhook
+     * mac dinh tren dashboard (cau hinh thu cong tai merchant.payos.vn).
+     */
+    private void setWebhookUrlIfSupported(CreatePaymentLinkRequest request, String webhookUrl) {
+        try {
+            java.lang.reflect.Field field = CreatePaymentLinkRequest.class.getDeclaredField("webhookUrl");
+            field.setAccessible(true);
+            field.set(request, webhookUrl);
+        } catch (NoSuchFieldException ex) {
+            // Phien ban PayOS SDK hien tai khong co truong webhookUrl trong request.
+            // PayOS se su dung webhook mac dinh da dang ky tren dashboard merchant.
+            System.out.println("[FitHire] PayOS SDK khong ho tro webhookUrl trong request, su dung dashboard webhook mac dinh.");
+        } catch (IllegalAccessException ex) {
+            System.err.println("[FitHire] Khong the set webhookUrl: " + ex.getMessage());
+        }
     }
 }
