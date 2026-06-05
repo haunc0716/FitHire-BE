@@ -92,6 +92,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
+        // PayOS webhook can cung phai bo qua JWT filter vi PayOS khong gui
+        // Authorization header. Neu khong skip, filter se reject som hon
+        // SecurityConfig va tra ve 401.
         return path.equals("/api/auth/google")
                 || path.equals("/api/auth/login")
                 || path.equals("/api/auth/register")
@@ -101,6 +104,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 || path.equals("/api/auth/resend-verification-code")
                 || path.equals("/api/auth/forgot-password")
                 || path.equals("/api/auth/reset-password")
+                || path.equals("/api/payments/payos/webhook")
                 || path.equals("/swagger-ui.html")
                 || path.startsWith("/swagger-ui/")
                 || path.startsWith("/v3/api-docs");

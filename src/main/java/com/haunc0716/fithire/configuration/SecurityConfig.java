@@ -62,6 +62,13 @@ public class SecurityConfig {
                                                                 "/api/auth/forgot-password",
                                                                 "/api/auth/reset-password")
                                                 .permitAll()
+                                                // PayOS webhook: PayOS server goi ma KHONG kem Authorization header,
+                                                // nen can permitAll de khong bi 401. Chi chap nhan POST, va
+                                                // phan xac thuc checksum se thuc hien trong PayOSController.
+                                                .requestMatchers(HttpMethod.POST, "/api/payments/payos/webhook").permitAll()
+                                                // Merchant dashboard/health-check co the goi GET de xac minh webhook URL.
+                                                // Neu khong mo GET thi dashboard se bao webhook khong hoat dong va tra 401.
+                                                .requestMatchers(HttpMethod.GET, "/api/payments/payos/webhook").permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/subscriptions/plans").permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                                                                 "/v3/api-docs/**", "/v3/api-docs.yaml")
@@ -87,11 +94,13 @@ public class SecurityConfig {
         @Bean
         public CorsConfigurationSource corsConfigurationSource(CorsProperties corsProperties) {
                 CorsConfiguration corsConfiguration = new CorsConfiguration();
-                corsConfiguration.setAllowedOrigins(corsProperties.getAllowedOrigins());
+                corsConfiguration.setAllowedOrigins(corsProperties.getAllowedOriginsList());
                 corsConfiguration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-                corsConfiguration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
+                corsConfiguration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin"));
+                corsConfiguration.setExposedHeaders(List.of("Authorization", "Set-Cookie"));
                 corsConfiguration.setAllowCredentials(true);
                 corsConfiguration.setMaxAge(3600L);
+
 
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
                 source.registerCorsConfiguration("/**", corsConfiguration);

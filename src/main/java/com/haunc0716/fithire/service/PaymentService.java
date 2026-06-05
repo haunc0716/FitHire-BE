@@ -39,8 +39,9 @@ public class PaymentService {
     private static final int MAX_PAGE_SIZE = 100;
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "amount", "status", "paidAt", "createdAt");
 
-    @Value("${app.payments.pending-timeout-minutes:5}")
+    @Value("${app.payments.pending-timeout-minutes:1440}")
     private long pendingTimeoutMinutes;
+
 
     private final PaymentRepository paymentRepository;
     private final UserSubscriptionRepository userSubscriptionRepository;
