@@ -275,6 +275,5 @@ public class DefaultCvDomainDetectionService
     private static class DomainClassificationPayload {
         public String domain;
         public Double confidence;
-        public String reason;
     }
 }
