@@ -150,11 +150,30 @@ docker pull maven:3.9.9-eclipse-temurin-17
 **Nguyên nhân:** `POSTGRES_PASSWORD` trong `docker-compose.yml` không khớp với `APP_DB_PASSWORD` ở service `backend`.
 **Cách xử lý:**
 - Đảm bảo cả 2 dùng chung biến `${POSTGRES_PASSWORD}`.
-- Reset volume DB cũ:
+- Nếu volume Postgres hiện có đang giữ password cũ, **không cần xóa volume ngay**. Ưu tiên đồng bộ lại password thật đang dùng trong DB:
+  ```bash
+  cd /opt/fithire
+  chmod +x deploy/fix-postgres-auth-permanent.sh
+  ./deploy/fix-postgres-auth-permanent.sh
+  ```
+- Chỉ dùng cách xóa volume nếu chấp nhận mất dữ liệu local:
   ```bash
   docker compose down -v
   docker compose up -d
   ```
+
+#### Khi nào nên dùng `fix-postgres-auth-permanent.sh`
+- Backend báo các lỗi như:
+  - `Could not open JPA EntityManager for transaction`
+  - `Unable to open JDBC Connection for DDL execution`
+  - `FATAL: password authentication failed for user "postgres"`
+- Đã sửa `.env.docker` đúng password nhưng backend vẫn không vào được DB do Postgres volume đang giữ password cũ.
+
+Script sẽ tự làm các bước sau:
+- khôi phục `pg_hba.conf` về rule xác thực password chuẩn,
+- reset lại password user `postgres` theo giá trị đang cấu hình,
+- verify TCP login từ Docker network,
+- restart backend và in log kiểm tra nhanh.
 
 ---
 
@@ -258,6 +277,10 @@ docker compose logs -f --tail=100
 
 # Restart 1 service
 docker compose restart backend
+
+# Fix nhanh lỗi backend không auth được vào Postgres
+chmod +x deploy/fix-postgres-auth-permanent.sh
+./deploy/fix-postgres-auth-permanent.sh
 
 # Xem dung lượng volume
 docker volume ls
