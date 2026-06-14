@@ -103,6 +103,21 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.getPaymentByIdForOwner(principal.userId(), paymentId));
     }
 
+    @GetMapping("/by-order-code")
+    @Operation(
+            summary = "Lay thong tin thanh toan theo orderCode (ma PayOS tra ve tren returnUrl)",
+            description = "Dung cho trang PayOSReturnPage phia FE de poll trang thai thuc te sau khi user thanh toan."
+    )
+    public ResponseEntity<PaymentResponse> getPaymentByOrderCode(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam Long orderCode
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthorized.");
+        }
+        return ResponseEntity.ok(paymentService.getPaymentByOrderCodeForOwner(principal.userId(), orderCode));
+    }
+
     @PostMapping("/{paymentId}/cancel")
     @Operation(
             summary = "Hủy giao dịch đang chờ theo paymentId",
