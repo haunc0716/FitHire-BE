@@ -108,6 +108,25 @@ public class PaymentService {
         return SubscriptionMapper.toPaymentResponse(payment);
     }
 
+    /**
+     * Tra cuu payment theo orderCode (ma PayOS tra ve trong returnUrl).
+     * Dung cho PayOSReturnPage FE poll trang thai thuc te, vi URL PayOS chi
+     * cung cap orderCode + paymentLinkId (id cua PayOS), khong co paymentId
+     * noi bo cua DB. Neu payment con PENDING, se sync voi PayOS truoc khi tra ve.
+     */
+    @Transactional(readOnly = true)
+    public PaymentResponse getPaymentByOrderCodeForOwner(Long userId, Long orderCode) {
+        Payment payment = paymentRepository.findByOrderCodeAndUser_Id(orderCode, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
+                        "Payment not found for orderCode: " + orderCode));
+
+        if (payment.getStatus() == PaymentStatus.PENDING && payment.getOrderCode() != null) {
+            syncWithPayOS(payment);
+        }
+
+        return SubscriptionMapper.toPaymentResponse(payment);
+    }
+
     private void syncWithPayOS(Payment payment) {
         try {
             vn.payos.model.v2.paymentRequests.PaymentLink data = payOSService.getPayOS()
