@@ -22,6 +22,7 @@ import com.haunc0716.fithire.repository.UserRepository;
 import com.haunc0716.fithire.repository.UserTagRepository;
 import com.haunc0716.fithire.service.AssessmentService;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import java.time.LocalDateTime;
@@ -140,6 +141,7 @@ public class AssessmentServiceImpl implements AssessmentService {
         savedAttempt.setResultJson(toJson(scores));
         attemptRepository.save(savedAttempt);
 
+        userTagRepository.deleteByUserIdAndSource(user.getId(), SOURCE_ASSESSMENT);
         assignTags(user, topCultures, scores);
 
         user.setHasTag(userTagRepository.existsByUserId(user.getId()));
@@ -152,7 +154,20 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         userRepository.save(user);
 
-        return new SubmitAssessmentResponse(savedAttempt.getId(), true, user.getHasTag());
+        return buildResponse(savedAttempt, user.getHasTag(), toStringScoreMap(scores));
+    }
+
+    @Override
+    @Transactional
+    public SubmitAssessmentResponse getLatestResult(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found."));
+
+        AssessmentAttempt attempt = attemptRepository.findTopByUser_IdOrderBySubmittedAtDesc(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Chưa có kết quả đánh giá văn hóa."));
+
+        Map<String, Integer> scores = parseScores(attempt.getResultJson());
+        return buildResponse(attempt, Boolean.TRUE.equals(user.getHasTag()), scores);
     }
 
     private void assignTags(User user, List<CultureType> topCultures, Map<CultureType, Integer> scores) {
@@ -170,11 +185,48 @@ public class AssessmentServiceImpl implements AssessmentService {
         }
     }
 
+    private SubmitAssessmentResponse buildResponse(
+            AssessmentAttempt attempt,
+            boolean hasTag,
+            Map<String, Integer> scores
+    ) {
+        return new SubmitAssessmentResponse(
+                attempt.getId(),
+                true,
+                hasTag,
+                attempt.getResultPrimary() == null ? null : attempt.getResultPrimary().name(),
+                attempt.getResultSecondary() == null ? null : attempt.getResultSecondary().name(),
+                Boolean.TRUE.equals(attempt.getHybridProfile()),
+                scores,
+                attempt.getSubmittedAt()
+        );
+    }
+
     private String toJson(Map<CultureType, Integer> scores) {
         try {
             return objectMapper.writeValueAsString(scores);
         } catch (JsonProcessingException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Cannot serialize assessment result.");
+        }
+    }
+
+    private Map<String, Integer> toStringScoreMap(Map<CultureType, Integer> scores) {
+        java.util.LinkedHashMap<String, Integer> response = new java.util.LinkedHashMap<>();
+        for (Map.Entry<CultureType, Integer> entry : scores.entrySet()) {
+            response.put(entry.getKey().name(), entry.getValue());
+        }
+        return response;
+    }
+
+    private Map<String, Integer> parseScores(String resultJson) {
+        if (resultJson == null || resultJson.isBlank()) {
+            return Map.of();
+        }
+
+        try {
+            return objectMapper.readValue(resultJson, new TypeReference<Map<String, Integer>>() {});
+        } catch (Exception e) {
+            return Map.of();
         }
     }
 }
