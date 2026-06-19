@@ -41,15 +41,15 @@ public class AdminUserController {
     public ResponseEntity<List<UserResponse>> getUsers() {
         List<User> users = userService.getAllUsersForAdmin();
         List<Long> userIds = users.stream().map(User::getId).toList();
-
-        // Fetch all primary culture tags for these users efficiently
+        java.util.Set<Long> userIdSet = new java.util.HashSet<>(userIds);
         Map<Long, String> userCultures = userTagRepository.findAll().stream()
-                .filter(ut -> userIds.contains(ut.getUser().getId()) && ut.getTag() != null && ut.getTag().getCultureType() != null)
-                .sorted(Comparator.comparing(UserTag::getScore).reversed())
-                .collect(Collectors.toMap(
+                .filter(ut -> userIdSet.contains(ut.getUser().getId()) && ut.getTag() != null && ut.getTag().getCultureType() != null)
+                .collect(Collectors.groupingBy(
                         ut -> ut.getUser().getId(),
-                        ut -> ut.getTag().getCultureType().name(),
-                        (existing, replacement) -> existing // Keep the one with highest score
+                        Collectors.collectingAndThen(
+                                Collectors.maxBy(Comparator.comparing(UserTag::getScore, Comparator.nullsLast(Comparator.naturalOrder()))),
+                                opt -> opt.map(ut -> ut.getTag().getCultureType().name()).orElse(null)
+                        )
                 ));
 
         List<UserResponse> response = users.stream()
@@ -66,7 +66,7 @@ public class AdminUserController {
     )
     public ResponseEntity<UserResponse> getUserById(@PathVariable Long id) {
         User user = userService.getUserByIdForAdmin(id);
-        return ResponseEntity.ok(UserResponse.from(user));
+        return ResponseEntity.ok(UserResponse.from(user, resolvePrimaryCulture(user.getId())));
     }
 
     @PutMapping("/{id}/status")
@@ -84,5 +84,13 @@ public class AdminUserController {
         }
         User user = userService.updateUserStatusForAdmin(principal.userId(), id, request.status());
         return ResponseEntity.ok(UserResponse.from(user));
+    }
+
+    private String resolvePrimaryCulture(Long userId) {
+        return userTagRepository.findByUserId(userId).stream()
+                .filter(ut -> ut.getTag() != null && ut.getTag().getCultureType() != null)
+                .max(Comparator.comparing(UserTag::getScore, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(ut -> ut.getTag().getCultureType().name())
+                .orElse(null);
     }
 }

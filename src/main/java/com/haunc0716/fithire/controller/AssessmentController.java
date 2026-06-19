@@ -32,6 +32,18 @@ public class AssessmentController {
         return ResponseEntity.ok(assessmentService.getActiveQuestions());
     }
 
+    @GetMapping("/me/result")
+    @Operation(summary = "Lấy kết quả assessment gần nhất", description = "Trả kết quả văn hóa doanh nghiệp gần nhất của user đang đăng nhập.")
+    public ResponseEntity<SubmitAssessmentResponse> getLatestResult(
+            @AuthenticationPrincipal AuthUserPrincipal principal
+    ) {
+        if (principal == null) {
+            throw new UnauthorizedException("Unauthorized.");
+        }
+
+        return ResponseEntity.ok(assessmentService.getLatestResult(principal.userId()));
+    }
+
     @PostMapping("/submit")
     @Operation(summary = "Nộp câu trả lời assessment", description = "Chấm điểm câu trả lời và tự động gắn tag theo nhóm văn hóa nổi trội.")
     public ResponseEntity<SubmitAssessmentResponse> submit(
