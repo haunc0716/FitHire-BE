@@ -15,4 +15,6 @@ public interface UserTagRepository extends JpaRepository<UserTag, UUID> {
     boolean existsByUserId(Long userId);
 
     Optional<UserTag> findByUserAndTagAndSource(User user, Tag tag, String source);
+
+    void deleteByUserIdAndSource(Long userId, String source);
 }

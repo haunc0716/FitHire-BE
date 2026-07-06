@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 public class AnswerProcessingServiceImpl
         implements AnswerProcessingService {
 
+    private static final int MIN_MEANINGFUL_ANSWER_LENGTH = 2;
+
     @Override
     public ProcessedInterviewAnswer process(
             SubmitMockInterviewAnswerRequest request
@@ -59,7 +61,7 @@ public class AnswerProcessingServiceImpl
         String trimmed =
                 value.trim();
 
-        if (trimmed.length() < 8) {
+        if (trimmed.length() < MIN_MEANINGFUL_ANSWER_LENGTH) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "answerText is too short."

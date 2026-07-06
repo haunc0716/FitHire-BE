@@ -8,6 +8,8 @@ public record DashboardStatsResponse(
     Long successfulPayments,
     Long pendingPayments,
     Long totalRevenue,
+    Long totalAiTokens,
+    String totalAiCostUsd,
     List<DailyUserStats> dailyUserStats,
     List<DailyPaymentStats> dailyPaymentStats
 ) {

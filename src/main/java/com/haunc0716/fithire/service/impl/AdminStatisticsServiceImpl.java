@@ -3,9 +3,11 @@ package com.haunc0716.fithire.service.impl;
 import com.haunc0716.fithire.dto.admin.response.DashboardStatsResponse;
 import com.haunc0716.fithire.entity.Payment;
 import com.haunc0716.fithire.enums.PaymentStatus;
+import com.haunc0716.fithire.repository.AiUsageLogRepository;
 import com.haunc0716.fithire.repository.PaymentRepository;
 import com.haunc0716.fithire.repository.UserRepository;
 import com.haunc0716.fithire.service.AdminStatisticsService;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -20,6 +22,7 @@ public class AdminStatisticsServiceImpl implements AdminStatisticsService {
 
     private final UserRepository userRepository;
     private final PaymentRepository paymentRepository;
+    private final AiUsageLogRepository aiUsageLogRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -31,6 +34,8 @@ public class AdminStatisticsServiceImpl implements AdminStatisticsService {
         Long totalPayments = paymentRepository.count();
         Long successfulPayments = paymentRepository.countByStatus(PaymentStatus.SUCCESS);
         Long pendingPayments = paymentRepository.countByStatus(PaymentStatus.PENDING);
+        Long totalAiTokens = aiUsageLogRepository.sumTotalTokens();
+        BigDecimal totalAiCostUsd = aiUsageLogRepository.sumEstimatedCostUsd();
 
         List<Payment> successfulPaymentsList = paymentRepository.findAllByStatus(PaymentStatus.SUCCESS);
         Long totalRevenue = successfulPaymentsList.stream()
@@ -46,6 +51,8 @@ public class AdminStatisticsServiceImpl implements AdminStatisticsService {
                 successfulPayments,
                 pendingPayments,
                 totalRevenue,
+                totalAiTokens != null ? totalAiTokens : 0L,
+                totalAiCostUsd != null ? totalAiCostUsd.stripTrailingZeros().toPlainString() : "0",
                 dailyUserStats,
                 dailyPaymentStats
         );

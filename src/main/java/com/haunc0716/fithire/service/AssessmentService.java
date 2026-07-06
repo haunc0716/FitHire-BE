@@ -10,4 +10,6 @@ public interface AssessmentService {
     List<AssessmentQuestionResponse> getActiveQuestions();
 
     SubmitAssessmentResponse submitAnswers(Long userId, SubmitAssessmentRequest request);
+
+    SubmitAssessmentResponse getLatestResult(Long userId);
 }
