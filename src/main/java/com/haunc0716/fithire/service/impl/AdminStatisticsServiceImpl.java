@@ -3,6 +3,7 @@ package com.haunc0716.fithire.service.impl;
 import com.haunc0716.fithire.dto.admin.response.DashboardStatsResponse;
 import com.haunc0716.fithire.entity.Payment;
 import com.haunc0716.fithire.enums.PaymentStatus;
+import com.haunc0716.fithire.repository.AiRequestTokenUsageRepository;
 import com.haunc0716.fithire.repository.AiUsageLogRepository;
 import com.haunc0716.fithire.repository.PaymentRepository;
 import com.haunc0716.fithire.repository.UserRepository;
@@ -23,6 +24,7 @@ public class AdminStatisticsServiceImpl implements AdminStatisticsService {
     private final UserRepository userRepository;
     private final PaymentRepository paymentRepository;
     private final AiUsageLogRepository aiUsageLogRepository;
+    private final AiRequestTokenUsageRepository aiRequestTokenUsageRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -35,6 +37,11 @@ public class AdminStatisticsServiceImpl implements AdminStatisticsService {
         Long successfulPayments = paymentRepository.countByStatus(PaymentStatus.SUCCESS);
         Long pendingPayments = paymentRepository.countByStatus(PaymentStatus.PENDING);
         Long totalAiTokens = aiUsageLogRepository.sumTotalTokens();
+        LocalDate today = LocalDate.now();
+        Long todayAiTokens = aiRequestTokenUsageRepository.sumTotalTokensBetween(
+                today.atStartOfDay(),
+                today.plusDays(1).atStartOfDay()
+        );
         BigDecimal totalAiCostUsd = aiUsageLogRepository.sumEstimatedCostUsd();
 
         List<Payment> successfulPaymentsList = paymentRepository.findAllByStatus(PaymentStatus.SUCCESS);
@@ -52,6 +59,7 @@ public class AdminStatisticsServiceImpl implements AdminStatisticsService {
                 pendingPayments,
                 totalRevenue,
                 totalAiTokens != null ? totalAiTokens : 0L,
+                todayAiTokens != null ? todayAiTokens : 0L,
                 totalAiCostUsd != null ? totalAiCostUsd.stripTrailingZeros().toPlainString() : "0",
                 dailyUserStats,
                 dailyPaymentStats

@@ -2,11 +2,13 @@ package com.haunc0716.fithire.controller;
 
 import com.haunc0716.fithire.configuration.AuthUserPrincipal;
 import com.haunc0716.fithire.configuration.InterviewVoiceProperties;
+import com.haunc0716.fithire.dto.mockinterview.request.MockInterviewFeedbackRequest;
 import com.haunc0716.fithire.dto.mockinterview.request.MockInterviewTextToSpeechRequest;
 import com.haunc0716.fithire.dto.mockinterview.request.StartMockInterviewRequest;
 import com.haunc0716.fithire.dto.mockinterview.request.SubmitMockInterviewAnswerRequest;
 import com.haunc0716.fithire.dto.mockinterview.response.CancelMockInterviewResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.CompleteMockInterviewResponse;
+import com.haunc0716.fithire.dto.mockinterview.response.MockInterviewFeedbackResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.MockInterviewHistoryItemResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.MockInterviewSessionDetailResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.StartMockInterviewResponse;
@@ -154,6 +156,23 @@ public class MockInterviewController {
                 mockInterviewService.completeSession(
                         principal.userId(),
                         sessionId
+                )
+        );
+    }
+
+    @PostMapping("/sessions/{sessionId}/feedback")
+    @Operation(summary = "Gui feedback sau khi hoan thanh phong van mo phong")
+    public ResponseEntity<MockInterviewFeedbackResponse> submitFeedback(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable UUID sessionId,
+            @Valid @RequestBody MockInterviewFeedbackRequest request
+    ) {
+
+        return ResponseEntity.ok(
+                mockInterviewService.submitFeedback(
+                        principal.userId(),
+                        sessionId,
+                        request
                 )
         );
     }

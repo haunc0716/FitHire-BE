@@ -1,12 +1,15 @@
 package com.haunc0716.fithire.service;
 
 import com.haunc0716.fithire.entity.AiUsageLog;
+import com.haunc0716.fithire.entity.AiRequestTokenUsage;
 import com.haunc0716.fithire.enums.AiRequestStatus;
 import com.haunc0716.fithire.enums.AiUseCase;
+import com.haunc0716.fithire.repository.AiRequestTokenUsageRepository;
 import com.haunc0716.fithire.repository.AiUsageLogRepository;
 import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -14,7 +17,9 @@ public class AiUsageLogService {
 
     private static final int MAX_TEXT_LENGTH = 2000;
     private final AiUsageLogRepository aiUsageLogRepository;
+    private final AiRequestTokenUsageRepository aiRequestTokenUsageRepository;
 
+    @Transactional
     public void log(
             Long userId,
             AiUseCase useCase,
@@ -47,7 +52,26 @@ public class AiUsageLogService {
         log.setLatencyMs(latencyMs);
         log.setErrorMessage(shorten(errorMessage));
         log.setResponseSnippet(shorten(responseSnippet));
-        aiUsageLogRepository.save(log);
+
+        AiUsageLog savedLog =
+                aiUsageLogRepository.save(log);
+
+        AiRequestTokenUsage tokenUsage =
+                new AiRequestTokenUsage();
+        tokenUsage.setAiUsageLog(savedLog);
+        tokenUsage.setUserId(userId);
+        tokenUsage.setUseCase(useCase);
+        tokenUsage.setStatus(status);
+        tokenUsage.setProvider(provider);
+        tokenUsage.setModel(model);
+        tokenUsage.setReferenceId(referenceId);
+        tokenUsage.setHttpStatus(httpStatus);
+        tokenUsage.setPromptTokens(promptTokens);
+        tokenUsage.setCompletionTokens(completionTokens);
+        tokenUsage.setTotalTokens(totalTokens);
+        tokenUsage.setEstimatedCostUsd(estimatedCostUsd);
+        tokenUsage.setLatencyMs(latencyMs);
+        aiRequestTokenUsageRepository.save(tokenUsage);
     }
 
     private String shorten(

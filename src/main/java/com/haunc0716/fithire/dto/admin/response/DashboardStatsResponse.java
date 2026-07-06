@@ -9,6 +9,7 @@ public record DashboardStatsResponse(
     Long pendingPayments,
     Long totalRevenue,
     Long totalAiTokens,
+    Long todayAiTokens,
     String totalAiCostUsd,
     List<DailyUserStats> dailyUserStats,
     List<DailyPaymentStats> dailyPaymentStats

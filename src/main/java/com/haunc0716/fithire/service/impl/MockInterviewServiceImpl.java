@@ -2,11 +2,13 @@ package com.haunc0716.fithire.service.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.haunc0716.fithire.dto.mockinterview.request.MockInterviewFeedbackRequest;
 import com.haunc0716.fithire.dto.mockinterview.request.StartMockInterviewRequest;
 import com.haunc0716.fithire.dto.mockinterview.request.SubmitMockInterviewAnswerRequest;
 import com.haunc0716.fithire.dto.mockinterview.response.*;
 import com.haunc0716.fithire.dto.subscription.request.ConsumeUsageRequest;
 import com.haunc0716.fithire.entity.MockInterviewAnswer;
+import com.haunc0716.fithire.entity.MockInterviewFeedback;
 import com.haunc0716.fithire.entity.MockInterviewQuestion;
 import com.haunc0716.fithire.entity.MockInterviewSession;
 import com.haunc0716.fithire.entity.User;
@@ -14,6 +16,7 @@ import com.haunc0716.fithire.enums.FeatureCode;
 import com.haunc0716.fithire.enums.MockInterviewStatus;
 import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.repository.MockInterviewAnswerRepository;
+import com.haunc0716.fithire.repository.MockInterviewFeedbackRepository;
 import com.haunc0716.fithire.repository.MockInterviewQuestionRepository;
 import com.haunc0716.fithire.repository.MockInterviewSessionRepository;
 import com.haunc0716.fithire.service.*;
@@ -48,6 +51,7 @@ public class MockInterviewServiceImpl
     private final MockInterviewSessionRepository sessionRepository;
     private final MockInterviewQuestionRepository questionRepository;
     private final MockInterviewAnswerRepository answerRepository;
+    private final MockInterviewFeedbackRepository feedbackRepository;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -637,6 +641,48 @@ public class MockInterviewServiceImpl
                 .build();
     }
 
+    @Override
+    @Transactional
+    public MockInterviewFeedbackResponse submitFeedback(
+            Long userId,
+            UUID sessionId,
+            MockInterviewFeedbackRequest request
+    ) {
+
+        MockInterviewSession session =
+                interviewSessionService
+                        .getOwnedSession(
+                                userId,
+                                sessionId
+                        );
+
+        if (session.getStatus() != MockInterviewStatus.COMPLETED) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Feedback can only be submitted after the interview is completed."
+            );
+        }
+
+        MockInterviewFeedback feedback =
+                feedbackRepository
+                        .findBySessionIdAndSessionUserId(
+                                sessionId,
+                                userId
+                        )
+                        .orElseGet(MockInterviewFeedback::new);
+
+        feedback.setSession(session);
+        feedback.setOverallRating(request.overallRating());
+        feedback.setRealismRating(request.realismRating());
+        feedback.setQuestionQualityRating(request.questionQualityRating());
+        feedback.setAiFeedbackRating(request.aiFeedbackRating());
+        feedback.setLikedMost(trimToNull(request.likedMost()));
+        feedback.setImprovementSuggestion(trimToNull(request.improvementSuggestion()));
+        feedback.setAdditionalComment(trimToNull(request.additionalComment()));
+
+        return toFeedbackResponse(feedbackRepository.save(feedback));
+    }
+
     private MockInterviewQuestion saveQuestion(
             MockInterviewSession session,
             GeneratedInterviewQuestion generatedQuestion,
@@ -858,6 +904,55 @@ public class MockInterviewServiceImpl
                         parseStringList(session.getRecommendationsJson())
                 )
                 .build();
+    }
+
+    private MockInterviewFeedbackResponse toFeedbackResponse(
+            MockInterviewFeedback feedback
+    ) {
+
+        return MockInterviewFeedbackResponse
+                .builder()
+                .feedbackId(
+                        feedback.getId()
+                )
+                .sessionId(
+                        feedback.getSession().getId()
+                )
+                .overallRating(
+                        feedback.getOverallRating()
+                )
+                .realismRating(
+                        feedback.getRealismRating()
+                )
+                .questionQualityRating(
+                        feedback.getQuestionQualityRating()
+                )
+                .aiFeedbackRating(
+                        feedback.getAiFeedbackRating()
+                )
+                .likedMost(
+                        feedback.getLikedMost()
+                )
+                .improvementSuggestion(
+                        feedback.getImprovementSuggestion()
+                )
+                .additionalComment(
+                        feedback.getAdditionalComment()
+                )
+                .createdAt(
+                        feedback.getCreatedAt()
+                )
+                .updatedAt(
+                        feedback.getUpdatedAt()
+                )
+                .build();
+    }
+
+    private String trimToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
     }
 
     private List<String> parseStringList(
