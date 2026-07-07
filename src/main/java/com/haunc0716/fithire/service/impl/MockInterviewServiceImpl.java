@@ -41,8 +41,12 @@ import java.util.stream.Collectors;
 public class MockInterviewServiceImpl
         implements MockInterviewService {
 
+    private static final int MIN_QUESTION_COUNT = 4;
+    private static final int MAX_QUESTION_COUNT = 8;
+
     private final UserService userService;
     private final UsageTrackingService usageTrackingService;
+    private final JobDescriptionValidationService jobDescriptionValidationService;
     private final InterviewSessionService interviewSessionService;
     private final QuestionGenerationService questionGenerationService;
     private final AnswerProcessingService answerProcessingService;
@@ -66,6 +70,17 @@ public class MockInterviewServiceImpl
                         .getActiveUserOrThrow(
                                 userId
                         );
+
+        validateQuestionCount(
+                request.getQuestionCount()
+        );
+
+        jobDescriptionValidationService
+                .validateForMockInterview(
+                        userId,
+                        request.getJd(),
+                        request.getQuestionCount()
+                );
 
         usageTrackingService.consume(
                 userId,
@@ -953,6 +968,23 @@ public class MockInterviewServiceImpl
             return null;
         }
         return value.trim();
+    }
+
+    private void validateQuestionCount(
+            Integer questionCount
+    ) {
+
+        if (questionCount == null) {
+            return;
+        }
+
+        if (questionCount < MIN_QUESTION_COUNT ||
+                questionCount > MAX_QUESTION_COUNT) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "questionCount must be between 4 and 8."
+            );
+        }
     }
 
     private List<String> parseStringList(

@@ -19,12 +19,14 @@ public class InterviewPromptTemplateService {
     private static final String QUESTION_TEMPLATE_KEY = "question_generation";
     private static final String EVALUATION_TEMPLATE_KEY = "answer_evaluation";
     private static final String FINAL_REPORT_TEMPLATE_KEY = "final_report";
+    private static final String JD_VALIDATION_TEMPLATE_KEY = "jd_validation";
 
     private final ResourceLoader resourceLoader;
 
     private String questionTemplate;
     private String evaluationTemplate;
     private String finalReportTemplate;
+    private String jdValidationTemplate;
 
     public InterviewPromptTemplateService(
             ResourceLoader resourceLoader
@@ -40,6 +42,22 @@ public class InterviewPromptTemplateService {
                 loadTemplate(EVALUATION_TEMPLATE_KEY);
         finalReportTemplate =
                 loadTemplate(FINAL_REPORT_TEMPLATE_KEY);
+        jdValidationTemplate =
+                loadTemplate(JD_VALIDATION_TEMPLATE_KEY);
+    }
+
+    public String buildJdValidationPrompt(
+            String jd,
+            int requestedQuestionCount
+    ) {
+
+        return applyValues(
+                jdValidationTemplate,
+                Map.of(
+                        "jd", safe(jd),
+                        "requestedQuestionCount", String.valueOf(requestedQuestionCount)
+                )
+        );
     }
 
     public String buildQuestionPrompt(

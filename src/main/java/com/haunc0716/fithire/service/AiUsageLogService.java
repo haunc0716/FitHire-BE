@@ -8,10 +8,11 @@ import com.haunc0716.fithire.repository.AiRequestTokenUsageRepository;
 import com.haunc0716.fithire.repository.AiUsageLogRepository;
 import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class AiUsageLogService {
 
@@ -19,7 +20,6 @@ public class AiUsageLogService {
     private final AiUsageLogRepository aiUsageLogRepository;
     private final AiRequestTokenUsageRepository aiRequestTokenUsageRepository;
 
-    @Transactional
     public void log(
             Long userId,
             AiUseCase useCase,
@@ -37,41 +37,51 @@ public class AiUsageLogService {
             String responseSnippet
     ) {
 
-        AiUsageLog log = new AiUsageLog();
-        log.setUserId(userId);
-        log.setUseCase(useCase);
-        log.setStatus(status);
-        log.setProvider(provider);
-        log.setModel(model);
-        log.setReferenceId(referenceId);
-        log.setHttpStatus(httpStatus);
-        log.setPromptTokens(promptTokens);
-        log.setCompletionTokens(completionTokens);
-        log.setTotalTokens(totalTokens);
-        log.setEstimatedCostUsd(estimatedCostUsd);
-        log.setLatencyMs(latencyMs);
-        log.setErrorMessage(shorten(errorMessage));
-        log.setResponseSnippet(shorten(responseSnippet));
+        try {
+            AiUsageLog usageLog = new AiUsageLog();
+            usageLog.setUserId(userId);
+            usageLog.setUseCase(useCase);
+            usageLog.setStatus(status);
+            usageLog.setProvider(provider);
+            usageLog.setModel(model);
+            usageLog.setReferenceId(referenceId);
+            usageLog.setHttpStatus(httpStatus);
+            usageLog.setPromptTokens(promptTokens);
+            usageLog.setCompletionTokens(completionTokens);
+            usageLog.setTotalTokens(totalTokens);
+            usageLog.setEstimatedCostUsd(estimatedCostUsd);
+            usageLog.setLatencyMs(latencyMs);
+            usageLog.setErrorMessage(shorten(errorMessage));
+            usageLog.setResponseSnippet(shorten(responseSnippet));
 
-        AiUsageLog savedLog =
-                aiUsageLogRepository.save(log);
+            AiUsageLog savedLog =
+                    aiUsageLogRepository.saveAndFlush(usageLog);
 
-        AiRequestTokenUsage tokenUsage =
-                new AiRequestTokenUsage();
-        tokenUsage.setAiUsageLog(savedLog);
-        tokenUsage.setUserId(userId);
-        tokenUsage.setUseCase(useCase);
-        tokenUsage.setStatus(status);
-        tokenUsage.setProvider(provider);
-        tokenUsage.setModel(model);
-        tokenUsage.setReferenceId(referenceId);
-        tokenUsage.setHttpStatus(httpStatus);
-        tokenUsage.setPromptTokens(promptTokens);
-        tokenUsage.setCompletionTokens(completionTokens);
-        tokenUsage.setTotalTokens(totalTokens);
-        tokenUsage.setEstimatedCostUsd(estimatedCostUsd);
-        tokenUsage.setLatencyMs(latencyMs);
-        aiRequestTokenUsageRepository.save(tokenUsage);
+            AiRequestTokenUsage tokenUsage =
+                    new AiRequestTokenUsage();
+            tokenUsage.setAiUsageLog(savedLog);
+            tokenUsage.setUserId(userId);
+            tokenUsage.setUseCase(useCase);
+            tokenUsage.setStatus(status);
+            tokenUsage.setProvider(provider);
+            tokenUsage.setModel(model);
+            tokenUsage.setReferenceId(referenceId);
+            tokenUsage.setHttpStatus(httpStatus);
+            tokenUsage.setPromptTokens(promptTokens);
+            tokenUsage.setCompletionTokens(completionTokens);
+            tokenUsage.setTotalTokens(totalTokens);
+            tokenUsage.setEstimatedCostUsd(estimatedCostUsd);
+            tokenUsage.setLatencyMs(latencyMs);
+            aiRequestTokenUsageRepository.saveAndFlush(tokenUsage);
+        } catch (RuntimeException ex) {
+            log.warn(
+                    "Cannot persist AI usage log. useCase={}, status={}, referenceId={}, reason={}",
+                    useCase,
+                    status,
+                    referenceId,
+                    ex.getMessage()
+            );
+        }
     }
 
     private String shorten(

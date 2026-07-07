@@ -10,15 +10,18 @@ import com.haunc0716.fithire.dto.mockinterview.response.CancelMockInterviewRespo
 import com.haunc0716.fithire.dto.mockinterview.response.CompleteMockInterviewResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.MockInterviewFeedbackResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.MockInterviewHistoryItemResponse;
+import com.haunc0716.fithire.dto.mockinterview.response.MockInterviewJdPreviewResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.MockInterviewSessionDetailResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.StartMockInterviewResponse;
 import com.haunc0716.fithire.dto.mockinterview.response.SubmitMockInterviewAnswerResponse;
 import com.haunc0716.fithire.entity.MockInterviewAnswer;
 import com.haunc0716.fithire.exception.ApiException;
 import com.haunc0716.fithire.repository.MockInterviewAnswerRepository;
+import com.haunc0716.fithire.service.JobDescriptionValidationService;
 import com.haunc0716.fithire.service.MockInterviewAudioStorageService;
 import com.haunc0716.fithire.service.MockInterviewService;
 import com.haunc0716.fithire.service.TextToSpeechService;
+import com.haunc0716.fithire.service.mockinterview.model.JobDescriptionValidationResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -40,6 +43,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/mock-interview")
@@ -55,6 +60,27 @@ public class MockInterviewController {
     private final MockInterviewAudioStorageService mockInterviewAudioStorageService;
     private final MockInterviewAnswerRepository answerRepository;
     private final InterviewVoiceProperties interviewVoiceProperties;
+    private final JobDescriptionValidationService jobDescriptionValidationService;
+
+    @PostMapping("/jd/preview")
+    @Operation(summary = "Validate JD va xem truoc cac chu de phong van")
+    public ResponseEntity<MockInterviewJdPreviewResponse> previewJd(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody StartMockInterviewRequest request
+    ) {
+
+        JobDescriptionValidationResult result =
+                jobDescriptionValidationService
+                        .evaluateForMockInterview(
+                                principal.userId(),
+                                request.getJd(),
+                                request.getQuestionCount()
+                        );
+
+        return ResponseEntity.ok(
+                toJdPreviewResponse(result)
+        );
+    }
 
     @PostMapping("/sessions")
     @Operation(summary = "Bat dau phien phong van mo phong")
@@ -262,5 +288,53 @@ public class MockInterviewController {
             case "audio/ogg" -> "ogg";
             default -> "bin";
         };
+    }
+
+    private MockInterviewJdPreviewResponse toJdPreviewResponse(
+            JobDescriptionValidationResult result
+    ) {
+
+        return MockInterviewJdPreviewResponse
+                .builder()
+                .valid(result.valid())
+                .questionReadinessScore(result.questionReadinessScore())
+                .detectedPosition(result.detectedPosition())
+                .detectedLevel(result.detectedLevel())
+                .interviewTopics(buildInterviewTopics(result))
+                .detectedResponsibilities(safeList(result.detectedResponsibilities()))
+                .detectedSkills(safeList(result.detectedSkills()))
+                .detectedTechnologies(safeList(result.detectedTechnologies()))
+                .canGenerateSpecificQuestions(result.canGenerateSpecificQuestions())
+                .estimatedSpecificQuestionCount(result.estimatedSpecificQuestionCount())
+                .missingFields(safeList(result.missingFields()))
+                .reason(result.reason())
+                .suggestedFix(result.suggestedFix())
+                .build();
+    }
+
+    private List<String> buildInterviewTopics(
+            JobDescriptionValidationResult result
+    ) {
+
+        List<String> topics = new ArrayList<>();
+        topics.addAll(safeList(result.detectedSkills()));
+        topics.addAll(safeList(result.detectedTechnologies()));
+        topics.addAll(safeList(result.detectedResponsibilities()));
+
+        return topics.stream()
+                .filter(item -> item != null && !item.isBlank())
+                .map(String::trim)
+                .distinct()
+                .limit(12)
+                .toList();
+    }
+
+    private List<String> safeList(
+            List<String> values
+    ) {
+
+        return values == null
+                ? List.of()
+                : values;
     }
 }

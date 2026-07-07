@@ -46,6 +46,7 @@ BEGIN
                 'CV_SCORING',
                 'CV_DOMAIN_DETECTION',
                 'CV_PARSE',
+                'MOCK_INTERVIEW_JD_VALIDATION',
                 'MOCK_INTERVIEW_QUESTION',
                 'MOCK_INTERVIEW_EVALUATION',
                 'MOCK_INTERVIEW_FINAL_REPORT'
