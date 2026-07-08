@@ -20,6 +20,8 @@ public class CvScoringDetail extends BaseEntity {
 
     private Integer score;
 
+    private String languageCode;
+
     @Column(columnDefinition = "TEXT")
     private String feedback;
 

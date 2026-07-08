@@ -26,6 +26,8 @@ public class CvScoringResponse {
 
     private String detectedDomain;
 
+    private String detectedLanguage;
+
     private Double domainConfidence;
 
     private String appliedRubric;
@@ -46,4 +48,6 @@ public class CvScoringResponse {
 
     // Backward-compatible alias for previous frontend.
     private List<String> improvements;
+
+    private CvScoringLocalizedContentResponse localizedContent;
 }

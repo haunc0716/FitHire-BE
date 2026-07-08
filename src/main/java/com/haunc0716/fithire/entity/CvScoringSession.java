@@ -30,6 +30,8 @@ public class CvScoringSession extends BaseEntity {
 
     private String detectedDomain;
 
+    private String detectedLanguage;
+
     private Double domainConfidence;
 
     private String appliedRubric;
