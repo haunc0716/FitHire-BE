@@ -2,6 +2,7 @@ package com.haunc0716.fithire.service.impl;
 
 import com.haunc0716.fithire.dto.cvscoring.CvScoringDetailResponse;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringHistoryItemResponse;
+import com.haunc0716.fithire.dto.cvscoring.CvScoringLocalizedContentResponse;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringResponse;
 import com.haunc0716.fithire.dto.subscription.request.ConsumeUsageRequest;
 import com.haunc0716.fithire.entity.CvScoringDetail;
@@ -24,7 +25,9 @@ import com.haunc0716.fithire.service.cvscoring.AiFeedbackService;
 import com.haunc0716.fithire.service.cvscoring.AtsScoringService;
 import com.haunc0716.fithire.service.cvscoring.CvDomainDetectionService;
 import com.haunc0716.fithire.service.cvscoring.CvDomainProfileService;
+import com.haunc0716.fithire.service.cvscoring.CvLanguageDetector;
 import com.haunc0716.fithire.service.cvscoring.CvParsingService;
+import com.haunc0716.fithire.service.cvscoring.CvScoringLocalizationService;
 import com.haunc0716.fithire.service.cvscoring.model.AiFeedbackResult;
 import com.haunc0716.fithire.service.cvscoring.model.AtsAnalysisResult;
 import com.haunc0716.fithire.service.cvscoring.model.CvDomainDetectionResult;
@@ -51,13 +54,16 @@ public class CvScoringServiceImpl
 
     private static final int MAX_CV_CHARS = 30000;
     private static final String LIST_SEPARATOR = " || ";
+    private static final String DEFAULT_LANGUAGE_CODE = "vi";
 
     private final CvTextExtractorService cvTextExtractorService;
     private final CvParsingService cvParsingService;
     private final CvDomainDetectionService cvDomainDetectionService;
     private final CvDomainProfileService cvDomainProfileService;
+    private final CvLanguageDetector cvLanguageDetector;
     private final AtsScoringService atsScoringService;
     private final AiFeedbackService aiFeedbackService;
+    private final CvScoringLocalizationService localizationService;
     private final InterviewAiClient interviewAiClient;
 
     private final CvScoringSessionRepository sessionRepository;
@@ -107,6 +113,7 @@ public class CvScoringServiceImpl
 
         try {
             String scoringText = truncateCvText(extractedText);
+            String detectedLanguage = cvLanguageDetector.detect(scoringText);
 
             ParsedCvData parsedCvData =
                     cvParsingService.parse(scoringText);
@@ -141,15 +148,30 @@ public class CvScoringServiceImpl
 
             session.setOverallScore(atsAnalysisResult.getTotalScore());
             session.setDetectedDomain(domainProfile.getDomain().code());
+            session.setDetectedLanguage(detectedLanguage);
             session.setDomainConfidence(domainDetectionResult.getConfidence());
             session.setAppliedRubric(domainProfile.getRubricCode());
             session.setStatus(CvScoringStatus.COMPLETED);
             sessionRepository.save(session);
 
             List<CvScoringDetailResponse> details =
-                    saveDetails(session, atsAnalysisResult, domainProfile);
+                    saveDetails(session, atsAnalysisResult, domainProfile, DEFAULT_LANGUAGE_CODE);
 
-            saveFeedbacks(session, aiFeedbackResult);
+            saveFeedbacks(session, aiFeedbackResult, DEFAULT_LANGUAGE_CODE);
+
+            CvScoringLocalizedContentResponse localizedContent =
+                    buildAndPersistLocalizedContent(
+                            session,
+                            detectedLanguage,
+                            strengthsOf(aiFeedbackResult),
+                            weaknessesOf(aiFeedbackResult),
+                            suggestionsOf(aiFeedbackResult),
+                            defaultList(atsAnalysisResult.getMissingKeywords()),
+                            defaultList(atsAnalysisResult.getMissingSections()),
+                            defaultList(atsAnalysisResult.getDetectedSkills()),
+                            details,
+                            userId
+                    );
 
             return buildResponse(
                     session.getId(),
@@ -157,7 +179,9 @@ public class CvScoringServiceImpl
                     aiFeedbackResult,
                     details,
                     domainProfile,
-                    domainDetectionResult.getConfidence()
+                    domainDetectionResult.getConfidence(),
+                    detectedLanguage,
+                    localizedContent
             );
 
         } catch (Exception exception) {
@@ -219,43 +243,74 @@ public class CvScoringServiceImpl
             );
         }
 
+        CvScoringSession session =
+                sessionRepository.findById(sessionId)
+                        .orElseThrow(() ->
+                                new ApiException(
+                                        HttpStatus.NOT_FOUND,
+                                        "Không tìm thấy phiên chấm điểm."
+                                )
+                        );
+
         List<CvScoringDetail> persistedDetails =
                 detailRepository.findBySessionId(sessionId);
 
         List<CvScoringDetailResponse> details =
-                persistedDetails.stream()
-                        .filter(detail -> isCategoryDetail(detail.getCriteriaKey()))
-                        .map(detail ->
-                                CvScoringDetailResponse.builder()
-                                        .criteriaKey(detail.getCriteriaKey())
-                                        .criteriaName(detail.getCriteriaName())
-                                        .score(detail.getScore())
-                                        .feedback(detail.getFeedback())
-                                        .suggestion(detail.getSuggestion())
-                                        .build()
-                        )
-                        .toList();
+                mapCategoryDetailsByLanguage(
+                        persistedDetails,
+                        DEFAULT_LANGUAGE_CODE
+                );
 
-        Integer formatScore = findScoreByKey(persistedDetails, "format");
-        Integer sectionScore = findScoreByKey(persistedDetails, "sections");
-        Integer keywordScore = findScoreByKey(persistedDetails, "keywords");
-        Integer contentScore = findScoreByKey(persistedDetails, "content");
+        Integer formatScore = findScoreByKey(persistedDetails, "format", DEFAULT_LANGUAGE_CODE);
+        Integer sectionScore = findScoreByKey(persistedDetails, "sections", DEFAULT_LANGUAGE_CODE);
+        Integer keywordScore = findScoreByKey(persistedDetails, "keywords", DEFAULT_LANGUAGE_CODE);
+        Integer contentScore = findScoreByKey(persistedDetails, "content", DEFAULT_LANGUAGE_CODE);
 
         List<String> missingKeywords =
-                parsePersistedList(findFeedbackByKey(persistedDetails, "missing_keywords"));
+                parsePersistedList(findFeedbackByKey(persistedDetails, "missing_keywords", DEFAULT_LANGUAGE_CODE));
 
         List<String> missingSections =
-                parsePersistedList(findFeedbackByKey(persistedDetails, "missing_sections"));
+                parsePersistedList(findFeedbackByKey(persistedDetails, "missing_sections", DEFAULT_LANGUAGE_CODE));
 
         List<String> detectedSkills =
-                parsePersistedList(findFeedbackByKey(persistedDetails, "detected_skills"));
+                parsePersistedList(findFeedbackByKey(persistedDetails, "detected_skills", DEFAULT_LANGUAGE_CODE));
 
         List<CvScoringFeedback> feedbacks =
                 feedbackRepository.findBySessionId(sessionId);
 
-        List<String> strengths = extractFeedbacks(feedbacks, FeedbackType.STRENGTH);
-        List<String> weaknesses = extractFeedbacks(feedbacks, FeedbackType.WEAKNESS);
-        List<String> suggestions = extractFeedbacks(feedbacks, FeedbackType.IMPROVEMENT);
+        List<String> strengths = extractFeedbacks(feedbacks, FeedbackType.STRENGTH, DEFAULT_LANGUAGE_CODE);
+        List<String> weaknesses = extractFeedbacks(feedbacks, FeedbackType.WEAKNESS, DEFAULT_LANGUAGE_CODE);
+        List<String> suggestions = extractFeedbacks(feedbacks, FeedbackType.IMPROVEMENT, DEFAULT_LANGUAGE_CODE);
+
+        String detectedLanguage =
+                normalizeLanguageCode(
+                        session.getDetectedLanguage() == null || session.getDetectedLanguage().isBlank()
+                                ? cvLanguageDetector.detect(session.getExtractedText())
+                                : session.getDetectedLanguage()
+                );
+
+        CvScoringLocalizedContentResponse localizedContent =
+                buildLocalizedContentFromPersistence(
+                        persistedDetails,
+                        feedbacks,
+                        detectedLanguage
+                );
+
+        if (localizedContent == null && !DEFAULT_LANGUAGE_CODE.equals(detectedLanguage)) {
+            localizedContent =
+                    buildAndPersistLocalizedContent(
+                            session,
+                            detectedLanguage,
+                            strengths,
+                            weaknesses,
+                            suggestions,
+                            missingKeywords,
+                            missingSections,
+                            detectedSkills,
+                            details,
+                            userId
+                    );
+        }
 
         return CvScoringResponse.builder()
                 .sessionId(sessionSummary.getId())
@@ -266,6 +321,7 @@ public class CvScoringServiceImpl
                 .keywordScore(keywordScore)
                 .contentScore(contentScore)
                 .detectedDomain(sessionSummary.getDetectedDomain())
+                .detectedLanguage(detectedLanguage)
                 .domainConfidence(sessionSummary.getDomainConfidence())
                 .appliedRubric(sessionSummary.getAppliedRubric())
                 .missingKeywords(missingKeywords)
@@ -276,6 +332,7 @@ public class CvScoringServiceImpl
                 .weaknesses(weaknesses)
                 .suggestions(suggestions)
                 .improvements(suggestions)
+                .localizedContent(localizedContent)
                 .build();
     }
 
@@ -285,7 +342,9 @@ public class CvScoringServiceImpl
             AiFeedbackResult aiFeedbackResult,
             List<CvScoringDetailResponse> details,
             CvDomainProfile domainProfile,
-            Double domainConfidence
+            Double domainConfidence,
+            String detectedLanguage,
+            CvScoringLocalizedContentResponse localizedContent
     ) {
 
         List<String> strengths = defaultList(aiFeedbackResult.getStrengths());
@@ -301,6 +360,7 @@ public class CvScoringServiceImpl
                 .keywordScore(atsAnalysisResult.getKeywordScore())
                 .contentScore(atsAnalysisResult.getContentScore())
                 .detectedDomain(domainProfile.getDomain().code())
+                .detectedLanguage(detectedLanguage)
                 .domainConfidence(domainConfidence)
                 .appliedRubric(domainProfile.getRubricCode())
                 .missingKeywords(defaultList(atsAnalysisResult.getMissingKeywords()))
@@ -311,13 +371,15 @@ public class CvScoringServiceImpl
                 .weaknesses(weaknesses)
                 .suggestions(suggestions)
                 .improvements(suggestions)
+                .localizedContent(localizedContent)
                 .build();
     }
 
     private List<CvScoringDetailResponse> saveDetails(
             CvScoringSession session,
             AtsAnalysisResult atsAnalysisResult,
-            CvDomainProfile domainProfile
+            CvDomainProfile domainProfile,
+            String languageCode
     ) {
 
         List<CvScoringDetailResponse> responses = new ArrayList<>();
@@ -329,7 +391,8 @@ public class CvScoringServiceImpl
                         "Định dạng",
                         atsAnalysisResult.getFormatScore(),
                         buildFormatFeedback(atsAnalysisResult.getFormatScore()),
-                        "Ưu tiên bố cục một cột, tiêu đề rõ ràng, hạn chế icon và trang trí rườm rà."
+                        "Ưu tiên bố cục một cột, tiêu đề rõ ràng, hạn chế icon và trang trí rườm rà.",
+                        languageCode
                 )
         );
 
@@ -340,7 +403,8 @@ public class CvScoringServiceImpl
                         "Cấu trúc mục",
                         atsAnalysisResult.getSectionScore(),
                         buildSectionFeedback(atsAnalysisResult.getMissingSections()),
-                        "Đảm bảo có đủ các mục: Kỹ năng, Kinh nghiệm, Học vấn, Dự án, Tóm tắt nghề nghiệp."
+                        "Đảm bảo có đủ các mục: Kỹ năng, Kinh nghiệm, Học vấn, Dự án, Tóm tắt nghề nghiệp.",
+                        languageCode
                 )
         );
 
@@ -355,7 +419,8 @@ public class CvScoringServiceImpl
                                 atsAnalysisResult.getMissingKeywords(),
                                 domainProfile
                         ),
-                        "Bổ sung từ khóa đúng ngữ cảnh kinh nghiệm thực tế theo domain " + domainProfile.getDomain().label().toLowerCase(Locale.ROOT) + "."
+                        "Bổ sung từ khóa đúng ngữ cảnh kinh nghiệm thực tế theo domain " + domainProfile.getDomain().label().toLowerCase(Locale.ROOT) + ".",
+                        languageCode
                 )
         );
 
@@ -366,13 +431,14 @@ public class CvScoringServiceImpl
                         "Chất lượng nội dung",
                         atsAnalysisResult.getContentScore(),
                         buildContentFeedback(atsAnalysisResult.getContentIssues(), domainProfile),
-                        buildContentSuggestion(domainProfile)
+                        buildContentSuggestion(domainProfile),
+                        languageCode
                 )
         );
 
-        saveListDetail(session, "missing_keywords", "Từ khóa thiếu", atsAnalysisResult.getMissingKeywords());
-        saveListDetail(session, "missing_sections", "Mục còn thiếu", atsAnalysisResult.getMissingSections());
-        saveListDetail(session, "detected_skills", "Kỹ năng phát hiện", atsAnalysisResult.getDetectedSkills());
+        saveListDetail(session, "missing_keywords", "Từ khóa thiếu", atsAnalysisResult.getMissingKeywords(), languageCode);
+        saveListDetail(session, "missing_sections", "Mục còn thiếu", atsAnalysisResult.getMissingSections(), languageCode);
+        saveListDetail(session, "detected_skills", "Kỹ năng phát hiện", atsAnalysisResult.getDetectedSkills(), languageCode);
 
         return responses;
     }
@@ -383,7 +449,8 @@ public class CvScoringServiceImpl
             String criteriaName,
             Integer score,
             String feedback,
-            String suggestion
+            String suggestion,
+            String languageCode
     ) {
 
         CvScoringDetail detail = new CvScoringDetail();
@@ -391,6 +458,7 @@ public class CvScoringServiceImpl
         detail.setCriteriaKey(criteriaKey);
         detail.setCriteriaName(criteriaName);
         detail.setScore(score);
+        detail.setLanguageCode(normalizeLanguageCode(languageCode));
         detail.setFeedback(sanitizeForPersistence(feedback));
         detail.setSuggestion(sanitizeForPersistence(suggestion));
         detailRepository.save(detail);
@@ -408,7 +476,8 @@ public class CvScoringServiceImpl
             CvScoringSession session,
             String criteriaKey,
             String criteriaName,
-            List<String> values
+            List<String> values,
+            String languageCode
     ) {
 
         CvScoringDetail detail = new CvScoringDetail();
@@ -416,6 +485,7 @@ public class CvScoringServiceImpl
         detail.setCriteriaKey(criteriaKey);
         detail.setCriteriaName(criteriaName);
         detail.setScore(null);
+        detail.setLanguageCode(normalizeLanguageCode(languageCode));
         detail.setFeedback(joinForPersistence(values));
         detail.setSuggestion(null);
         detailRepository.save(detail);
@@ -423,18 +493,20 @@ public class CvScoringServiceImpl
 
     private void saveFeedbacks(
             CvScoringSession session,
-            AiFeedbackResult aiFeedbackResult
+            AiFeedbackResult aiFeedbackResult,
+            String languageCode
     ) {
 
-        saveFeedbackList(session, aiFeedbackResult.getStrengths(), FeedbackType.STRENGTH);
-        saveFeedbackList(session, aiFeedbackResult.getWeaknesses(), FeedbackType.WEAKNESS);
-        saveFeedbackList(session, aiFeedbackResult.getSuggestions(), FeedbackType.IMPROVEMENT);
+        saveFeedbackList(session, aiFeedbackResult.getStrengths(), FeedbackType.STRENGTH, languageCode);
+        saveFeedbackList(session, aiFeedbackResult.getWeaknesses(), FeedbackType.WEAKNESS, languageCode);
+        saveFeedbackList(session, aiFeedbackResult.getSuggestions(), FeedbackType.IMPROVEMENT, languageCode);
     }
 
     private void saveFeedbackList(
             CvScoringSession session,
             List<String> items,
-            FeedbackType type
+            FeedbackType type,
+            String languageCode
     ) {
 
         for (String item : defaultList(items)) {
@@ -445,6 +517,7 @@ public class CvScoringServiceImpl
             CvScoringFeedback feedback = new CvScoringFeedback();
             feedback.setSession(session);
             feedback.setFeedbackType(type);
+            feedback.setLanguageCode(normalizeLanguageCode(languageCode));
             feedback.setContent(
                     sanitizeForPersistence(item.trim())
             );
@@ -454,12 +527,14 @@ public class CvScoringServiceImpl
 
     private List<String> extractFeedbacks(
             List<CvScoringFeedback> feedbacks,
-            FeedbackType type
+            FeedbackType type,
+            String languageCode
     ) {
 
         return defaultList(feedbacks)
                 .stream()
                 .filter(item -> item.getFeedbackType() == type)
+                .filter(item -> matchesLanguageCode(item.getLanguageCode(), languageCode))
                 .map(CvScoringFeedback::getContent)
                 .filter(Objects::nonNull)
                 .map(String::trim)
@@ -479,11 +554,13 @@ public class CvScoringServiceImpl
 
     private Integer findScoreByKey(
             List<CvScoringDetail> details,
-            String key
+            String key,
+            String languageCode
     ) {
 
         for (CvScoringDetail detail : defaultList(details)) {
-            if (key.equalsIgnoreCase(detail.getCriteriaKey())) {
+            if (key.equalsIgnoreCase(detail.getCriteriaKey()) &&
+                    matchesLanguageCode(detail.getLanguageCode(), languageCode)) {
                 return detail.getScore();
             }
         }
@@ -493,11 +570,13 @@ public class CvScoringServiceImpl
 
     private String findFeedbackByKey(
             List<CvScoringDetail> details,
-            String key
+            String key,
+            String languageCode
     ) {
 
         for (CvScoringDetail detail : defaultList(details)) {
-            if (key.equalsIgnoreCase(detail.getCriteriaKey())) {
+            if (key.equalsIgnoreCase(detail.getCriteriaKey()) &&
+                    matchesLanguageCode(detail.getLanguageCode(), languageCode)) {
                 return detail.getFeedback();
             }
         }
@@ -542,6 +621,197 @@ public class CvScoringServiceImpl
         }
 
         return String.join(LIST_SEPARATOR, safeValues);
+    }
+
+    private CvScoringLocalizedContentResponse buildAndPersistLocalizedContent(
+            CvScoringSession session,
+            String detectedLanguage,
+            List<String> strengths,
+            List<String> weaknesses,
+            List<String> suggestions,
+            List<String> missingKeywords,
+            List<String> missingSections,
+            List<String> detectedSkills,
+            List<CvScoringDetailResponse> details,
+            Long userId
+    ) {
+        String normalizedLanguage = normalizeLanguageCode(detectedLanguage);
+        if (DEFAULT_LANGUAGE_CODE.equals(normalizedLanguage)) {
+            return null;
+        }
+
+        CvScoringLocalizedContentResponse localizedContent =
+                localizationService.localize(
+                        normalizedLanguage,
+                        strengths,
+                        weaknesses,
+                        suggestions,
+                        missingKeywords,
+                        missingSections,
+                        detectedSkills,
+                        details,
+                        userId,
+                        session.getId().toString()
+                );
+
+        if (localizedContent == null) {
+            return null;
+        }
+
+        persistLocalizedContent(session, localizedContent);
+        return localizedContent;
+    }
+
+    private void persistLocalizedContent(
+            CvScoringSession session,
+            CvScoringLocalizedContentResponse localizedContent
+    ) {
+        String languageCode = normalizeLanguageCode(localizedContent.getLanguageCode());
+
+        saveLocalizedDetails(session, localizedContent.getDetails(), languageCode);
+        saveListDetail(session, "missing_keywords", "Missing keywords", localizedContent.getMissingKeywords(), languageCode);
+        saveListDetail(session, "missing_sections", "Missing sections", localizedContent.getMissingSections(), languageCode);
+        saveListDetail(session, "detected_skills", "Detected skills", localizedContent.getDetectedSkills(), languageCode);
+
+        AiFeedbackResult localizedFeedback = AiFeedbackResult.builder()
+                .strengths(localizedContent.getStrengths())
+                .weaknesses(localizedContent.getWeaknesses())
+                .suggestions(localizedContent.getSuggestions())
+                .build();
+        saveFeedbacks(session, localizedFeedback, languageCode);
+    }
+
+    private void saveLocalizedDetails(
+            CvScoringSession session,
+            List<CvScoringDetailResponse> details,
+            String languageCode
+    ) {
+        for (CvScoringDetailResponse detailResponse : defaultList(details)) {
+            if (!isCategoryDetail(detailResponse.getCriteriaKey())) {
+                continue;
+            }
+
+            saveCategoryDetail(
+                    session,
+                    detailResponse.getCriteriaKey(),
+                    detailResponse.getCriteriaName(),
+                    detailResponse.getScore(),
+                    detailResponse.getFeedback(),
+                    detailResponse.getSuggestion(),
+                    languageCode
+            );
+        }
+    }
+
+    private CvScoringLocalizedContentResponse buildLocalizedContentFromPersistence(
+            List<CvScoringDetail> details,
+            List<CvScoringFeedback> feedbacks,
+            String languageCode
+    ) {
+        String normalizedLanguage = normalizeLanguageCode(languageCode);
+        if (DEFAULT_LANGUAGE_CODE.equals(normalizedLanguage)) {
+            return null;
+        }
+
+        List<CvScoringDetailResponse> localizedDetails =
+                mapCategoryDetailsByLanguage(details, normalizedLanguage);
+        List<String> localizedStrengths =
+                extractFeedbacks(feedbacks, FeedbackType.STRENGTH, normalizedLanguage);
+        List<String> localizedWeaknesses =
+                extractFeedbacks(feedbacks, FeedbackType.WEAKNESS, normalizedLanguage);
+        List<String> localizedSuggestions =
+                extractFeedbacks(feedbacks, FeedbackType.IMPROVEMENT, normalizedLanguage);
+        List<String> localizedMissingKeywords =
+                parsePersistedList(findFeedbackByKey(details, "missing_keywords", normalizedLanguage));
+        List<String> localizedMissingSections =
+                parsePersistedList(findFeedbackByKey(details, "missing_sections", normalizedLanguage));
+        List<String> localizedDetectedSkills =
+                parsePersistedList(findFeedbackByKey(details, "detected_skills", normalizedLanguage));
+
+        boolean hasLocalizedData =
+                !localizedDetails.isEmpty() ||
+                        !localizedStrengths.isEmpty() ||
+                        !localizedWeaknesses.isEmpty() ||
+                        !localizedSuggestions.isEmpty() ||
+                        !localizedMissingKeywords.isEmpty() ||
+                        !localizedMissingSections.isEmpty() ||
+                        !localizedDetectedSkills.isEmpty();
+
+        if (!hasLocalizedData) {
+            return null;
+        }
+
+        return CvScoringLocalizedContentResponse.builder()
+                .languageCode(normalizedLanguage)
+                .details(localizedDetails)
+                .strengths(localizedStrengths)
+                .weaknesses(localizedWeaknesses)
+                .suggestions(localizedSuggestions)
+                .missingKeywords(localizedMissingKeywords)
+                .missingSections(localizedMissingSections)
+                .detectedSkills(localizedDetectedSkills)
+                .build();
+    }
+
+    private List<CvScoringDetailResponse> mapCategoryDetailsByLanguage(
+            List<CvScoringDetail> persistedDetails,
+            String languageCode
+    ) {
+        return defaultList(persistedDetails).stream()
+                .filter(detail -> isCategoryDetail(detail.getCriteriaKey()))
+                .filter(detail -> matchesLanguageCode(detail.getLanguageCode(), languageCode))
+                .map(detail ->
+                        CvScoringDetailResponse.builder()
+                                .criteriaKey(detail.getCriteriaKey())
+                                .criteriaName(detail.getCriteriaName())
+                                .score(detail.getScore())
+                                .feedback(detail.getFeedback())
+                                .suggestion(detail.getSuggestion())
+                                .build()
+                )
+                .toList();
+    }
+
+    private boolean matchesLanguageCode(
+            String persistedLanguageCode,
+            String requestedLanguageCode
+    ) {
+        String normalizedRequested = normalizeLanguageCode(requestedLanguageCode);
+        String normalizedPersisted = normalizeLanguageCode(persistedLanguageCode);
+
+        if (DEFAULT_LANGUAGE_CODE.equals(normalizedRequested)) {
+            return persistedLanguageCode == null || persistedLanguageCode.isBlank() || DEFAULT_LANGUAGE_CODE.equals(normalizedPersisted);
+        }
+
+        return normalizedRequested.equals(normalizedPersisted);
+    }
+
+    private String normalizeLanguageCode(
+            String languageCode
+    ) {
+        if (languageCode == null || languageCode.isBlank()) {
+            return DEFAULT_LANGUAGE_CODE;
+        }
+
+        return languageCode.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private List<String> strengthsOf(
+            AiFeedbackResult aiFeedbackResult
+    ) {
+        return defaultList(aiFeedbackResult.getStrengths());
+    }
+
+    private List<String> weaknessesOf(
+            AiFeedbackResult aiFeedbackResult
+    ) {
+        return defaultList(aiFeedbackResult.getWeaknesses());
+    }
+
+    private List<String> suggestionsOf(
+            AiFeedbackResult aiFeedbackResult
+    ) {
+        return defaultList(aiFeedbackResult.getSuggestions());
     }
 
     private String sanitizeForPersistence(
