@@ -14,13 +14,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin/mock-interview-feedbacks")
 @RequiredArgsConstructor
-@Tag(name = "API Admin Mock Interview Feedback", description = "Quan ly feedback cua nguoi dung sau Mock Interview.")
+@Tag(name = "API Admin Phản hồi phỏng vấn mô phỏng", description = "Quản lý phản hồi của người dùng sau phỏng vấn mô phỏng.")
 public class AdminMockInterviewFeedbackController {
 
     private final AdminMockInterviewFeedbackService feedbackService;
 
     @GetMapping
-    @Operation(summary = "Lay danh sach feedback Mock Interview moi nhat")
+    @Operation(summary = "Lấy danh sách phản hồi phỏng vấn mô phỏng mới nhất")
     public ResponseEntity<List<AdminMockInterviewFeedbackResponse>> getLatestFeedbacks() {
         return ResponseEntity.ok(feedbackService.getLatestFeedbacks());
     }
