@@ -27,6 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "API Người dùng", description = "Quản lý hồ sơ người dùng hiện tại.")
 public class UserController {
 
+    private static final String CULTURAL_FIT_SOURCE = "CULTURAL_FIT_ASSESSMENT";
+
     private final UserService userService;
     private final UserTagRepository userTagRepository;
 
@@ -42,13 +44,15 @@ public class UserController {
 
         User user = userService.getActiveUserOrThrow(principal.userId());
 
-        String primaryCulture = userTagRepository.findByUserId(user.getId()).stream()
+        String primaryCulture = userTagRepository.findByUserIdAndSource(user.getId(), CULTURAL_FIT_SOURCE).stream()
                 .filter(ut -> ut.getTag() != null && ut.getTag().getCultureType() != null)
                 .max(Comparator.comparing(UserTag::getScore))
                 .map(ut -> ut.getTag().getCultureType().name())
                 .orElse(null);
 
-        return ResponseEntity.ok(UserResponse.from(user, primaryCulture));
+        boolean culturalFitCompleted = userTagRepository.existsByUserIdAndSource(user.getId(), CULTURAL_FIT_SOURCE);
+
+        return ResponseEntity.ok(UserResponse.from(user, culturalFitCompleted, primaryCulture));
     }
 
     @PutMapping("/me")

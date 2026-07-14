@@ -30,6 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
 @io.swagger.v3.oas.annotations.tags.Tag(name = "API Quản trị Người dùng", description = "Các API dành cho quản trị người dùng.")
 public class AdminUserController {
 
+    private static final String CULTURAL_FIT_SOURCE = "CULTURAL_FIT_ASSESSMENT";
+
     private final UserService userService;
     private final UserTagRepository userTagRepository;
 
@@ -43,6 +45,7 @@ public class AdminUserController {
         List<Long> userIds = users.stream().map(User::getId).toList();
         java.util.Set<Long> userIdSet = new java.util.HashSet<>(userIds);
         Map<Long, String> userCultures = userTagRepository.findAll().stream()
+                .filter(ut -> CULTURAL_FIT_SOURCE.equals(ut.getSource()))
                 .filter(ut -> userIdSet.contains(ut.getUser().getId()) && ut.getTag() != null && ut.getTag().getCultureType() != null)
                 .collect(Collectors.groupingBy(
                         ut -> ut.getUser().getId(),
@@ -53,7 +56,7 @@ public class AdminUserController {
                 ));
 
         List<UserResponse> response = users.stream()
-                .map(user -> UserResponse.from(user, userCultures.get(user.getId())))
+                .map(user -> UserResponse.from(user, userCultures.containsKey(user.getId()), userCultures.get(user.getId())))
                 .toList();
 
         return ResponseEntity.ok(response);
@@ -66,7 +69,8 @@ public class AdminUserController {
     )
     public ResponseEntity<UserResponse> getUserById(@PathVariable Long id) {
         User user = userService.getUserByIdForAdmin(id);
-        return ResponseEntity.ok(UserResponse.from(user, resolvePrimaryCulture(user.getId())));
+        String primaryCulture = resolvePrimaryCulture(user.getId());
+        return ResponseEntity.ok(UserResponse.from(user, primaryCulture != null, primaryCulture));
     }
 
     @PutMapping("/{id}/status")
@@ -87,7 +91,7 @@ public class AdminUserController {
     }
 
     private String resolvePrimaryCulture(Long userId) {
-        return userTagRepository.findByUserId(userId).stream()
+        return userTagRepository.findByUserIdAndSource(userId, CULTURAL_FIT_SOURCE).stream()
                 .filter(ut -> ut.getTag() != null && ut.getTag().getCultureType() != null)
                 .max(Comparator.comparing(UserTag::getScore, Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(ut -> ut.getTag().getCultureType().name())

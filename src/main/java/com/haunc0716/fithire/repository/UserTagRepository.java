@@ -12,7 +12,11 @@ public interface UserTagRepository extends JpaRepository<UserTag, UUID> {
 
     List<UserTag> findByUserId(Long userId);
 
+    List<UserTag> findByUserIdAndSource(Long userId, String source);
+
     boolean existsByUserId(Long userId);
+
+    boolean existsByUserIdAndSource(Long userId, String source);
 
     Optional<UserTag> findByUserAndTagAndSource(User user, Tag tag, String source);
 

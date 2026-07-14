@@ -21,10 +21,14 @@ public record UserResponse(
     Boolean freeCvScansGranted
 ) {
     public static UserResponse from(User user) {
-        return from(user, null);
+        return from(user, false, null);
     }
 
     public static UserResponse from(User user, String primaryCulture) {
+        return from(user, Boolean.TRUE.equals(user.getHasTag()), primaryCulture);
+    }
+
+    public static UserResponse from(User user, boolean culturalFitCompleted, String primaryCulture) {
         boolean verified = Boolean.TRUE.equals(user.getEmailVerified());
         return new UserResponse(
                 user.getId(),
@@ -36,7 +40,7 @@ public record UserResponse(
                 user.getStatus(),
         user.getLastLoginAt(),
         user.getCreatedAt(),
-        user.getHasTag(),
+        culturalFitCompleted,
         primaryCulture,
         user.getBonusCvScans(),
         user.getCulturalFitRewarded()

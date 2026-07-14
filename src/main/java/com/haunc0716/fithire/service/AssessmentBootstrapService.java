@@ -69,6 +69,46 @@ public class AssessmentBootstrapService implements ApplicationRunner {
                         new OptionSeed("D", "Đề xuất đưa ý tưởng vào quy trình kiểm duyệt, đánh giá rủi ro theo đúng tiêu chuẩn công ty trước khi áp dụng chính thức.", CultureType.HIERARCHY)
                 )
         );
+        seedQuestion(
+                "CF_Q3", 3,
+                "Đối với bạn, một ngày làm việc \"hoàn hảo\" và đem lại nhiều năng lượng nhất là khi:",
+                List.of(
+                        new OptionSeed("A", "Bạn hoàn thành xuất sắc vượt chỉ tiêu đề ra, đạt KPI tối đa và cảm thấy mình đang dẫn đầu trong công việc.", CultureType.MARKET),
+                        new OptionSeed("B", "Cả đội phối hợp vui vẻ, bạn giúp đỡ được đồng nghiệp hoặc cùng nhau giải tỏa được áp lực công việc, không khí như gia đình.", CultureType.CLAN),
+                        new OptionSeed("C", "Bạn tìm ra giải pháp cho một bài toán khó bằng tư duy đột phá, hoặc tự do thử nghiệm một công cụ hoặc công nghệ mới.", CultureType.ADHOCRACY),
+                        new OptionSeed("D", "Mọi công việc diễn ra trơn tru, đúng tiến độ kế hoạch, không có sự cố bất ngờ và tuân thủ đúng quy định đề ra.", CultureType.HIERARCHY)
+                )
+        );
+        seedQuestion(
+                "CF_Q4", 4,
+                "Sếp đột ngột thông báo thay đổi toàn bộ kế hoạch của tháng này do thị trường biến động mạnh. Phản ứng đầu tiên của bạn là gì?",
+                List.of(
+                        new OptionSeed("A", "Nhanh chóng chấp nhận và thích nghi, coi đây là cơ hội để thử nghiệm các cách làm linh hoạt, sáng tạo mới.", CultureType.ADHOCRACY),
+                        new OptionSeed("B", "Chờ đợi văn bản hướng dẫn chi tiết hoặc quy trình mới từ các cấp quản lý để triển khai đồng bộ, tránh làm sai sót.", CultureType.HIERARCHY),
+                        new OptionSeed("C", "Tổ chức một buổi họp nhanh để động viên tinh thần mọi người, cùng nhau san sẻ áp lực và tìm giải pháp chung để không ai bị bỏ lại.", CultureType.CLAN),
+                        new OptionSeed("D", "Tập trung ngay vào việc điều chỉnh lại các mục tiêu số liệu, tìm mọi phương án hành động để đảm bảo kết quả cuối cùng không bị sụt giảm.", CultureType.MARKET)
+                )
+        );
+        seedQuestion(
+                "CF_Q5", 5,
+                "Cách bạn mong muốn cấp trên ghi nhận và đánh giá năng lực của mình tại nơi làm việc là:",
+                List.of(
+                        new OptionSeed("A", "Dựa trên sự gắn kết, tinh thần đồng đội và những đóng góp xây dựng mối quan hệ nội bộ tốt đẹp của bạn.", CultureType.CLAN),
+                        new OptionSeed("B", "Dựa trên những sáng kiến độc đáo, tư duy đổi mới và khả năng giải quyết các vấn đề phức tạp một cách linh hoạt.", CultureType.ADHOCRACY),
+                        new OptionSeed("C", "Dựa trên số liệu thực tế, kết quả công việc vượt trội và hiệu suất đạt được so với mục tiêu chung.", CultureType.MARKET),
+                        new OptionSeed("D", "Dựa trên sự trung thành, tinh thần trách nhiệm, khả năng duy trì sự ổn định và tuân thủ quy trình của tổ chức.", CultureType.HIERARCHY)
+                )
+        );
+        seedQuestion(
+                "CF_Q6", 6,
+                "Khi xảy ra xung đột hoặc bất đồng ý kiến gay gắt giữa các thành viên trong một buổi họp nhóm, bạn có xu hướng xử lý thế nào?",
+                List.of(
+                        new OptionSeed("A", "Tập trung vào mục tiêu cốt lõi: Ý kiến nào giúp tối ưu hóa kết quả và đạt mục tiêu nhanh nhất thì chọn, tạm gạt bỏ cảm xúc cá nhân.", CultureType.MARKET),
+                        new OptionSeed("B", "Tìm cách xoa dịu, lắng nghe cảm xúc của các bên để tìm giải pháp dung hòa, giữ gìn sự hòa thuận và tình cảm đồng nghiệp.", CultureType.CLAN),
+                        new OptionSeed("C", "Dựa vào các quy định sẵn có, phân cấp quyền quyết định (ai chịu trách nhiệm chính) hoặc quy trình biểu quyết công bằng để chốt.", CultureType.HIERARCHY),
+                        new OptionSeed("D", "Khuyến khích mọi người tranh luận thẳng thắn, đưa ra các góc nhìn táo bạo, coi va chạm là cơ hội để tìm ra hướng đi mới mẻ hơn.", CultureType.ADHOCRACY)
+                )
+        );
     }
 
     private void seedQuestion(String code, int order, String content, List<OptionSeed> options) {
