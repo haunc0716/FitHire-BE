@@ -58,8 +58,7 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
             "usage",
             "survey",
             "kpi",
-            "transactions",
-            "evidence"
+            "transactions"
     );
 
     private final UserRepository userRepository;
@@ -184,15 +183,6 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
                         ))
                         .toList());
                 writer.spacer();
-            }
-
-            if (sections.contains("evidence")) {
-                writer.heading("Khung minh chứng");
-                writer.bullet("Hình 1. Trang giới thiệu");
-                writer.bullet("Hình 2. Bảng điều khiển Admin");
-                writer.bullet("Hình 3. Luồng thanh toán");
-                writer.bullet("Hình 4. Kết quả phỏng vấn mô phỏng");
-                writer.bullet("Hình 5. Khảo sát trải nghiệm người dùng");
             }
 
             writer.close();
