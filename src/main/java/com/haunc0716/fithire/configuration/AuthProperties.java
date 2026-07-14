@@ -64,6 +64,8 @@ public class AuthProperties {
 
         @NotBlank
         private String fullName;
+
+        private String password;
     }
 
     @Getter
