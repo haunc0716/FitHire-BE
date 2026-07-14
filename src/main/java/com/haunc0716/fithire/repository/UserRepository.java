@@ -15,6 +15,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByPasswordResetTokenHash(String passwordResetTokenHash);
 
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
+
+    long countByEmailVerifiedTrueAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
+
+    long countByLastLoginAtGreaterThanEqualAndLastLoginAtLessThan(Instant from, Instant to);
+
     @Query(value = """
         SELECT DATE(created_at) as date, COUNT(*) as count 
         FROM users 

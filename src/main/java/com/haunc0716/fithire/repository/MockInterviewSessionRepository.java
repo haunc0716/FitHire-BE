@@ -18,4 +18,6 @@ public interface MockInterviewSessionRepository extends JpaRepository<MockInterv
             LocalDateTime updatedBefore,
             Pageable pageable
     );
+
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(LocalDateTime from, LocalDateTime to);
 }
