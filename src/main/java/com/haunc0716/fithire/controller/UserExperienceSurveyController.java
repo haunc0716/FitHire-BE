@@ -27,7 +27,7 @@ public class UserExperienceSurveyController {
     private final UserExperienceSurveyService surveyService;
 
     @GetMapping("/me/status")
-    @Operation(summary = "Kiem tra trang thai khao sat cua user hien tai")
+    @Operation(summary = "Kiểm tra trạng thái khảo sát của user hiện tại")
     public ResponseEntity<UserExperienceSurveyStatusResponse> getMyStatus(
             @AuthenticationPrincipal AuthUserPrincipal principal
     ) {

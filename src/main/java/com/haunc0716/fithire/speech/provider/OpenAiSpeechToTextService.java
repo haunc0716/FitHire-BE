@@ -55,7 +55,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_REQUEST_INVALID,
-                    "Khong the doc file audio tai len."
+                    "Không thể đọc file audio tải lên."
             );
         }
 
@@ -123,7 +123,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
                     throw new SpeechException(
                             HttpStatus.BAD_GATEWAY,
                             SpeechErrorCode.STT_PROVIDER_ERROR,
-                            "Nha cung cap STT tra ve phan hoi rong."
+                            "Nhà cung cấp STT trả về phản hồi rỗng."
                     );
                 }
 
@@ -134,7 +134,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
                     throw new SpeechException(
                             HttpStatus.BAD_GATEWAY,
                             SpeechErrorCode.STT_EMPTY_TRANSCRIPT,
-                            "Khong the xu ly giong noi hien tai."
+                            "Không thể xử lý giọng nói hiện tại."
                     );
                 }
 
@@ -182,7 +182,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
                 throw new SpeechException(
                         HttpStatus.BAD_GATEWAY,
                         SpeechErrorCode.STT_PROVIDER_ERROR,
-                        "Khong the phan tich phan hoi tu STT provider."
+                        "Không thể phân tích phản hồi từ provider STT."
                 );
             }
         }
@@ -190,7 +190,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
         throw new SpeechException(
                 HttpStatus.BAD_GATEWAY,
                 SpeechErrorCode.STT_PROVIDER_ERROR,
-                "Khong the xu ly giong noi hien tai."
+                "Không thể xử lý giọng nói hiện tại."
         );
     }
 
@@ -199,7 +199,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_CONFIG_INVALID,
-                    "Tinh nang STT dang bi tat."
+                    "Tính năng STT đang bị tắt."
             );
         }
 
@@ -207,7 +207,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_CONFIG_INVALID,
-                    "Provider STT hien tai chua duoc ho tro."
+                    "Provider STT hiện tại chưa được hỗ trợ."
             );
         }
 
@@ -215,7 +215,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
             throw new SpeechException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     SpeechErrorCode.STT_CONFIG_INVALID,
-                    "Chua cau hinh API key cho STT."
+                    "Chưa cấu hình API key cho STT."
             );
         }
     }
@@ -228,7 +228,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
             return new SpeechException(
                     HttpStatus.GATEWAY_TIMEOUT,
                     SpeechErrorCode.STT_TIMEOUT,
-                    "Khong the xu ly giong noi hien tai."
+                    "Không thể xử lý giọng nói hiện tại."
             );
         }
 
@@ -236,7 +236,7 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
             return new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_AUDIO_TOO_LARGE,
-                    "File audio vuot qua dung luong provider cho phep."
+                    "File audio vượt quá dung lượng provider cho phép."
             );
         }
 
@@ -244,14 +244,14 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
             return new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_UNSUPPORTED_FORMAT,
-                    "Dinh dang audio khong duoc ho tro."
+                    "Định dạng audio không được hỗ trợ."
             );
         }
 
         return new SpeechException(
                 HttpStatus.BAD_GATEWAY,
                 SpeechErrorCode.STT_PROVIDER_ERROR,
-                "Khong the xu ly giong noi hien tai."
+                "Không thể xử lý giọng nói hiện tại."
         );
     }
 
@@ -260,14 +260,14 @@ public class OpenAiSpeechToTextService implements SpeechToTextService {
             return new SpeechException(
                     HttpStatus.GATEWAY_TIMEOUT,
                     SpeechErrorCode.STT_TIMEOUT,
-                    "Khong the xu ly giong noi hien tai."
+                    "Không thể xử lý giọng nói hiện tại."
             );
         }
 
         return new SpeechException(
                 HttpStatus.BAD_GATEWAY,
                 SpeechErrorCode.STT_PROVIDER_ERROR,
-                "Khong the xu ly giong noi hien tai."
+                "Không thể xử lý giọng nói hiện tại."
         );
     }
 

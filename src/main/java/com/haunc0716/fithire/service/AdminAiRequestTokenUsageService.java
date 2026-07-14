@@ -214,8 +214,8 @@ public class AdminAiRequestTokenUsageService {
         if (requests > 0) {
             return new UsageGroup(
                     "RARE",
-                    "It dung",
-                    "Gui nhac nho trai nghiem lai tinh nang AI",
+                    "Ít dùng",
+                    "Gửi nhắc nhở trải nghiệm lại tính năng AI",
                     0,
                     0L
             );
@@ -223,8 +223,8 @@ public class AdminAiRequestTokenUsageService {
 
         return new UsageGroup(
                 "INACTIVE",
-                "Chua su dung AI",
-                "Gui huong dan bat dau su dung tinh nang AI",
+                "Chưa sử dụng AI",
+                "Gửi hướng dẫn bắt đầu sử dụng tính năng AI",
                 0,
                 0L
         );

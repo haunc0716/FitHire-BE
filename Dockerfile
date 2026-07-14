@@ -42,9 +42,9 @@ ENV LANG=C.UTF-8 \
     JAVA_OPTS="" \
     SPRING_PROFILES_ACTIVE=prod
 
-# Install curl for healthcheck and create a non-root user
+# Install curl/fonts for healthcheck and Vietnamese PDF export, then create a non-root user
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl ca-certificates && \
+    apt-get install -y --no-install-recommends curl ca-certificates fonts-dejavu-core && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd -r appgroup && \
     useradd -r -g appgroup -d /app -s /sbin/nologin appuser

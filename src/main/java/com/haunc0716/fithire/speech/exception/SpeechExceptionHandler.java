@@ -29,7 +29,7 @@ public class SpeechExceptionHandler {
     public ResponseEntity<SpeechApiResponse<Void>> handleBadRequest(Exception ex) {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
-                .body(SpeechApiResponse.error("Yeu cau khong hop le.", SpeechErrorCode.STT_REQUEST_INVALID.name()));
+                .body(SpeechApiResponse.error("Yêu cầu không hợp lệ.", SpeechErrorCode.STT_REQUEST_INVALID.name()));
     }
 
     @ExceptionHandler({
@@ -41,7 +41,7 @@ public class SpeechExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(SpeechApiResponse.error(
-                        "File audio chua hop le hoac thieu tham so bat buoc.",
+                        "File audio chưa hợp lệ hoặc thiếu tham số bắt buộc.",
                         SpeechErrorCode.STT_REQUEST_INVALID.name()
                 ));
     }
@@ -51,7 +51,7 @@ public class SpeechExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(SpeechApiResponse.error(
-                        "File audio vuot qua dung luong toi da.",
+                        "File audio vượt quá dung lượng tối đa.",
                         SpeechErrorCode.STT_AUDIO_TOO_LARGE.name()
                 ));
     }
@@ -61,6 +61,6 @@ public class SpeechExceptionHandler {
         log.error("Unexpected speech error", ex);
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(SpeechApiResponse.error("Khong the xu ly giong noi hien tai.", SpeechErrorCode.STT_PROVIDER_ERROR.name()));
+                .body(SpeechApiResponse.error("Không thể xử lý giọng nói hiện tại.", SpeechErrorCode.STT_PROVIDER_ERROR.name()));
     }
 }

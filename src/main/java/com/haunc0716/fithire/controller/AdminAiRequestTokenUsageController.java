@@ -18,15 +18,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin/ai-token-usages")
 @RequiredArgsConstructor
-@Tag(name = "API AI Token Usage Admin", description = "API dashboard de xem token usage cua cac request AI.")
+@Tag(name = "API AI Token Usage Admin", description = "API dashboard để xem token usage của các request AI.")
 public class AdminAiRequestTokenUsageController {
 
     private final AdminAiRequestTokenUsageService adminAiRequestTokenUsageService;
 
     @GetMapping
     @Operation(
-            summary = "Lay tat ca record token usage AI",
-            description = "Tra ve toan bo record trong bang ai_request_token_usages, sap xep moi nhat truoc."
+            summary = "Lấy tất cả record token usage AI",
+            description = "Trả về toàn bộ record trong bảng ai_request_token_usages, sắp xếp mới nhất trước."
     )
     public ResponseEntity<List<AiRequestTokenUsageResponse>> getAllTokenUsages() {
         return ResponseEntity.ok(adminAiRequestTokenUsageService.getAllTokenUsages());
@@ -34,8 +34,8 @@ public class AdminAiRequestTokenUsageController {
 
     @GetMapping("/user-summaries")
     @Operation(
-            summary = "Tong hop token AI theo tung user",
-            description = "Tra ve tong token, so request, thoi gian su dung, nhom tan suat va chinh sach uu dai goi y cho tung user."
+            summary = "Tổng hợp token AI theo từng user",
+            description = "Trả về tổng token, số request, thời gian sử dụng, nhóm tần suất và chính sách ưu đãi gợi ý cho từng user."
     )
     public ResponseEntity<List<UserAiUsageSummaryResponse>> getUserUsageSummaries() {
         return ResponseEntity.ok(adminAiRequestTokenUsageService.getUserUsageSummaries());
@@ -43,8 +43,8 @@ public class AdminAiRequestTokenUsageController {
 
     @GetMapping("/feature-stats")
     @Operation(
-            summary = "Tong hop request va token AI theo chuc nang",
-            description = "Tra ve so request, token tong va token trong ngay theo tung use case AI."
+            summary = "Tổng hợp request và token AI theo chức năng",
+            description = "Trả về số request, token tổng và token trong ngày theo từng use case AI."
     )
     public ResponseEntity<List<FeatureAiUsageStatsResponse>> getFeatureUsageStats() {
         return ResponseEntity.ok(adminAiRequestTokenUsageService.getFeatureUsageStats());
@@ -52,8 +52,8 @@ public class AdminAiRequestTokenUsageController {
 
     @GetMapping("/feature-daily-stats")
     @Operation(
-            summary = "Tong hop luot su dung AI theo ngay",
-            description = "Tra ve luot su dung CV scoring va Mock Interview theo tung ngay de theo doi muc do phat trien."
+            summary = "Tổng hợp lượt sử dụng AI theo ngày",
+            description = "Trả về lượt sử dụng CV scoring và Mock Interview theo từng ngày để theo dõi mức độ phát triển."
     )
     public ResponseEntity<List<FeatureDailyUsageStatsResponse>> getFeatureDailyUsageStats(
             @RequestParam(defaultValue = "30") int days

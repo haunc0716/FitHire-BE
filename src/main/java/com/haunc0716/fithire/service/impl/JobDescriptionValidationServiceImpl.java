@@ -38,8 +38,8 @@ public class JobDescriptionValidationServiceImpl implements JobDescriptionValida
 
         if (normalizedJd == null) {
             return invalidResult(
-                    "JD chua du thong tin de tao buoi phong van mo phong.",
-                    "Vui long nhap them thong tin ve cong viec, role, ky nang, cong nghe hoac yeu cau tuyen dung.",
+                    "JD chưa đủ thông tin để tạo buổi phỏng vấn mô phỏng.",
+                    "Vui lòng nhập thêm thông tin về công việc, role, kỹ năng, công nghệ hoặc yêu cầu tuyển dụng.",
                     List.of("context")
             );
         }
@@ -97,7 +97,7 @@ public class JobDescriptionValidationServiceImpl implements JobDescriptionValida
         if (jd == null || jd.isBlank()) {
             if (throwOnInvalid) {
                 throw invalidJdException(
-                        "JD la bat buoc de tao buoi phong van mo phong."
+                        "JD là bắt buộc để tạo buổi phỏng vấn mô phỏng."
                 );
             }
             return null;
@@ -109,7 +109,7 @@ public class JobDescriptionValidationServiceImpl implements JobDescriptionValida
         if (normalized.length() < MIN_JD_LENGTH) {
             if (throwOnInvalid) {
                 throw invalidJdException(
-                        "JD qua ngan de tao buoi phong van mo phong. Vui long nhap them thong tin ve cong viec hoac yeu cau tuyen dung."
+                        "JD quá ngắn để tạo buổi phỏng vấn mô phỏng. Vui lòng nhập thêm thông tin về công việc hoặc yêu cầu tuyển dụng."
                 );
             }
             return null;
@@ -117,7 +117,7 @@ public class JobDescriptionValidationServiceImpl implements JobDescriptionValida
 
         if (normalized.length() > MAX_JD_LENGTH) {
             throw invalidJdException(
-                    "JD qua dai. Vui long rut gon JD duoi " + MAX_JD_LENGTH + " ky tu va giu lai cac thong tin quan trong."
+                    "JD quá dài. Vui lòng rút gọn JD dưới " + MAX_JD_LENGTH + " ký tự và giữ lại các thông tin quan trọng."
             );
         }
 
@@ -148,7 +148,7 @@ public class JobDescriptionValidationServiceImpl implements JobDescriptionValida
         } catch (Exception ex) {
             throw new ApiException(
                     HttpStatus.BAD_GATEWAY,
-                    "Khong the phan tich JSON validate JD tu NEXAI."
+                    "Không thể phân tích JSON validate JD từ NEXAI."
             );
         }
     }
@@ -193,7 +193,7 @@ public class JobDescriptionValidationServiceImpl implements JobDescriptionValida
     ) {
 
         String defaultMessage =
-                "JD chua du thong tin de tao buoi phong van. Vui long bo sung them ngu canh ve cong viec, ky nang, cong nghe hoac yeu cau tuyen dung.";
+                "JD chưa đủ thông tin để tạo buổi phỏng vấn. Vui lòng bổ sung thêm ngữ cảnh về công việc, kỹ năng, công nghệ hoặc yêu cầu tuyển dụng.";
 
         if (result == null) {
             return defaultMessage;
@@ -217,7 +217,7 @@ public class JobDescriptionValidationServiceImpl implements JobDescriptionValida
                 result.missingFields();
 
         if (missingFields != null && !missingFields.isEmpty()) {
-            return defaultMessage + " Dang thieu: " + String.join(", ", missingFields) + ".";
+            return defaultMessage + " Đang thiếu: " + String.join(", ", missingFields) + ".";
         }
 
         return defaultMessage;

@@ -44,7 +44,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             throw new VoiceServiceException(
                     HttpStatus.BAD_REQUEST,
                     VoiceErrorCode.TTS_REQUEST_INVALID,
-                    "Van ban dau vao cho TTS la bat buoc."
+                    "Văn bản đầu vào cho TTS là bắt buộc."
             );
         }
 
@@ -53,7 +53,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             throw new VoiceServiceException(
                     HttpStatus.BAD_REQUEST,
                     VoiceErrorCode.TTS_REQUEST_INVALID,
-                    "Van ban qua dai cho TTS."
+                    "Văn bản quá dài cho TTS."
             );
         }
 
@@ -87,7 +87,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
                     throw new VoiceServiceException(
                             HttpStatus.BAD_GATEWAY,
                             VoiceErrorCode.TTS_RESPONSE_INVALID,
-                            "Nha cung cap TTS tra ve audio rong."
+                            "Nhà cung cấp TTS trả về audio rỗng."
                     );
                 }
 
@@ -112,7 +112,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
         throw new VoiceServiceException(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 VoiceErrorCode.TTS_PROVIDER_UNAVAILABLE,
-                "Yeu cau TTS that bai."
+                "Yêu cầu TTS thất bại."
         );
     }
 
@@ -121,7 +121,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             throw new VoiceServiceException(
                     HttpStatus.BAD_REQUEST,
                     VoiceErrorCode.VOICE_CONFIG_INVALID,
-                    "Tinh nang giong noi dang bi tat."
+                    "Tính năng giọng nói đang bị tắt."
             );
         }
 
@@ -130,7 +130,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             throw new VoiceServiceException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     VoiceErrorCode.VOICE_CONFIG_INVALID,
-                    "Chua cau hinh API key cho TTS."
+                    "Chưa cấu hình API key cho TTS."
             );
         }
     }
@@ -202,7 +202,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             return new VoiceServiceException(
                     HttpStatus.UNAUTHORIZED,
                     VoiceErrorCode.TTS_AUTH_INVALID,
-                    "TTS xac thuc that bai. Vui long kiem tra API key."
+                    "TTS xác thực thất bại. Vui lòng kiểm tra API key."
             );
         }
 
@@ -210,7 +210,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             return new VoiceServiceException(
                     HttpStatus.TOO_MANY_REQUESTS,
                     VoiceErrorCode.TTS_RATE_LIMITED,
-                    "TTS dang bi gioi han tan suat. Vui long thu lai sau."
+                    "TTS đang bị giới hạn tần suất. Vui lòng thử lại sau."
             );
         }
 
@@ -218,7 +218,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             return new VoiceServiceException(
                     HttpStatus.GATEWAY_TIMEOUT,
                     VoiceErrorCode.TTS_PROVIDER_TIMEOUT,
-                    "TTS qua thoi gian phan hoi tu provider."
+                    "TTS quá thời gian phản hồi từ provider."
             );
         }
 
@@ -226,7 +226,7 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             return new VoiceServiceException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     VoiceErrorCode.TTS_PROVIDER_UNAVAILABLE,
-                    "TTS tam thoi khong kha dung."
+                    "TTS tạm thời không khả dụng."
             );
         }
 
@@ -234,14 +234,14 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             return new VoiceServiceException(
                     HttpStatus.BAD_GATEWAY,
                     VoiceErrorCode.TTS_RESPONSE_INVALID,
-                    "TTS yeu cau that bai: " + ex.getStatusCode()
+                    "TTS yêu cầu thất bại: " + ex.getStatusCode()
             );
         }
 
         return new VoiceServiceException(
                 HttpStatus.BAD_REQUEST,
                 VoiceErrorCode.TTS_REQUEST_INVALID,
-                "TTS yeu cau that bai: " + providerMessage
+                "TTS yêu cầu thất bại: " + providerMessage
         );
     }
 
@@ -250,14 +250,14 @@ public class InterviewVoiceClientService implements TextToSpeechService {
             return new VoiceServiceException(
                     HttpStatus.GATEWAY_TIMEOUT,
                     VoiceErrorCode.TTS_PROVIDER_TIMEOUT,
-                    "Provider TTS qua thoi gian phan hoi."
+                    "Provider TTS quá thời gian phản hồi."
             );
         }
 
         return new VoiceServiceException(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 VoiceErrorCode.TTS_PROVIDER_UNAVAILABLE,
-                "Khong the ket noi den dich vu TTS: " + ex.getMessage()
+                "Không thể kết nối đến dịch vụ TTS: " + ex.getMessage()
         );
     }
 

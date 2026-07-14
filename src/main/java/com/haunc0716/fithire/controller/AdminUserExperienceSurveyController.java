@@ -20,7 +20,7 @@ public class AdminUserExperienceSurveyController {
     private final UserExperienceSurveyService surveyService;
 
     @GetMapping
-    @Operation(summary = "Lay danh sach khao sat trai nghiem moi nhat")
+    @Operation(summary = "Lấy danh sách khảo sát trải nghiệm mới nhất")
     public ResponseEntity<List<AdminUserExperienceSurveyResponse>> getLatestSurveys() {
         return ResponseEntity.ok(surveyService.getLatestForAdmin());
     }

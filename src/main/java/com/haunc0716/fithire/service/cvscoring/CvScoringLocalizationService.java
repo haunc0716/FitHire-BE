@@ -74,7 +74,7 @@ public class CvScoringLocalizationService {
                     .build();
         } catch (Exception exception) {
             log.warn(
-                    "Khong the localize CV scoring content sang language={} referenceId={}: {}",
+                    "Không thể localize CV scoring content sang language={} referenceId={}: {}",
                     normalizedLanguage,
                     referenceId,
                     exception.getMessage()
