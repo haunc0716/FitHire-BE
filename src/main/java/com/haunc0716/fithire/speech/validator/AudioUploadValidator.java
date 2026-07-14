@@ -22,7 +22,7 @@ public class AudioUploadValidator {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_REQUEST_INVALID,
-                    "File audio la bat buoc."
+                    "File audio là bắt buộc."
             );
         }
 
@@ -39,7 +39,7 @@ public class AudioUploadValidator {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_UNSUPPORTED_FORMAT,
-                    "Dinh dang audio khong duoc ho tro."
+                    "Định dạng audio không được hỗ trợ."
             );
         }
 
@@ -47,7 +47,7 @@ public class AudioUploadValidator {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_AUDIO_TOO_LARGE,
-                    "File audio vuot qua dung luong toi da."
+                    "File audio vượt quá dung lượng tối đa."
             );
         }
 
@@ -55,7 +55,7 @@ public class AudioUploadValidator {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_REQUEST_INVALID,
-                    "audioDurationMs la bat buoc de xac thuc do dai audio."
+                    "audioDurationMs là bắt buộc để xác thực độ dài audio."
             );
         }
 
@@ -63,7 +63,7 @@ public class AudioUploadValidator {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_AUDIO_TOO_SHORT,
-                    "Audio qua ngan de xu ly STT."
+                    "Audio quá ngắn để xử lý STT."
             );
         }
 
@@ -71,7 +71,7 @@ public class AudioUploadValidator {
             throw new SpeechException(
                     HttpStatus.BAD_REQUEST,
                     SpeechErrorCode.STT_AUDIO_TOO_LARGE,
-                    "Audio vuot qua do dai toi da cho phep."
+                    "Audio vượt quá độ dài tối đa cho phép."
             );
         }
     }

@@ -50,8 +50,8 @@ import java.util.List;
 @RequestMapping("/api/mock-interview")
 @RequiredArgsConstructor
 @Tag(
-        name = "API Phong van mo phong",
-        description = "Quan ly phien phong van mo phong va tinh nang text-to-speech."
+        name = "API Phỏng vấn mô phỏng",
+        description = "Quản lý phiên phỏng vấn mô phỏng và tính năng text-to-speech."
 )
 public class MockInterviewController {
 
@@ -63,7 +63,7 @@ public class MockInterviewController {
     private final JobDescriptionValidationService jobDescriptionValidationService;
 
     @PostMapping("/jd/preview")
-    @Operation(summary = "Validate JD va xem truoc cac chu de phong van")
+    @Operation(summary = "Validate JD và xem trước các chủ đề phỏng vấn")
     public ResponseEntity<MockInterviewJdPreviewResponse> previewJd(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @Valid @RequestBody StartMockInterviewRequest request
@@ -83,10 +83,10 @@ public class MockInterviewController {
     }
 
     @PostMapping("/sessions")
-    @Operation(summary = "Bat dau phien phong van mo phong")
+    @Operation(summary = "Bắt đầu phiên phỏng vấn mô phỏng")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "201", description = "Tao phien thanh cong."),
-            @ApiResponse(responseCode = "400", description = "Du lieu dau vao khong hop le.")
+            @ApiResponse(responseCode = "201", description = "Tạo phiên thành công."),
+            @ApiResponse(responseCode = "400", description = "Dữ liệu đầu vào không hợp lệ.")
     })
     public ResponseEntity<StartMockInterviewResponse> startSession(
             @AuthenticationPrincipal AuthUserPrincipal principal,
@@ -104,7 +104,7 @@ public class MockInterviewController {
     }
 
     @PostMapping("/sessions/{sessionId}/answers")
-    @Operation(summary = "Gui cau tra loi dang van ban/transcript")
+    @Operation(summary = "Gửi câu trả lời dạng văn bản/transcript")
     public ResponseEntity<SubmitMockInterviewAnswerResponse> submitAnswer(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable UUID sessionId,
@@ -121,7 +121,7 @@ public class MockInterviewController {
     }
 
     @PostMapping(value = "/voice/speak", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
-    @Operation(summary = "Tao audio giong noi tu cau hoi")
+    @Operation(summary = "Tạo audio giọng nói từ câu hỏi")
     public ResponseEntity<byte[]> speakText(
             @Valid @RequestBody MockInterviewTextToSpeechRequest request
     ) {
@@ -140,7 +140,7 @@ public class MockInterviewController {
     }
 
     @GetMapping("/answers/{answerId}/audio")
-    @Operation(summary = "Lay audio cau tra loi da luu theo answer id")
+    @Operation(summary = "Lấy audio câu trả lời đã lưu theo answer id")
     public ResponseEntity<byte[]> getAnswerAudio(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable UUID answerId
@@ -172,7 +172,7 @@ public class MockInterviewController {
     }
 
     @PostMapping("/sessions/{sessionId}/complete")
-    @Operation(summary = "Ket thuc phien phong van")
+    @Operation(summary = "Kết thúc phiên phỏng vấn")
     public ResponseEntity<CompleteMockInterviewResponse> completeSession(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable UUID sessionId
@@ -187,7 +187,7 @@ public class MockInterviewController {
     }
 
     @PostMapping("/sessions/{sessionId}/feedback")
-    @Operation(summary = "Gui feedback sau khi hoan thanh phong van mo phong")
+    @Operation(summary = "Gửi feedback sau khi hoàn thành phỏng vấn mô phỏng")
     public ResponseEntity<MockInterviewFeedbackResponse> submitFeedback(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable UUID sessionId,
@@ -204,7 +204,7 @@ public class MockInterviewController {
     }
 
     @PostMapping("/sessions/{sessionId}/cancel")
-    @Operation(summary = "Huy phien phong van dang dien ra")
+    @Operation(summary = "Hủy phiên phỏng vấn đang diễn ra")
     public ResponseEntity<CancelMockInterviewResponse> cancelSession(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable UUID sessionId
@@ -219,7 +219,7 @@ public class MockInterviewController {
     }
 
     @GetMapping("/sessions/history")
-    @Operation(summary = "Lay lich su phong van")
+    @Operation(summary = "Lấy lịch sử phỏng vấn")
     public ResponseEntity<Page<MockInterviewHistoryItemResponse>> getHistory(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             Pageable pageable
@@ -234,7 +234,7 @@ public class MockInterviewController {
     }
 
     @GetMapping("/sessions/{sessionId}")
-    @Operation(summary = "Lay chi tiet mot phien phong van")
+    @Operation(summary = "Lấy chi tiết một phiên phỏng vấn")
     public ResponseEntity<MockInterviewSessionDetailResponse> getDetail(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable UUID sessionId

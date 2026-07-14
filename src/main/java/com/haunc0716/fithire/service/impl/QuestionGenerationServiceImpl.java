@@ -101,7 +101,7 @@ public class QuestionGenerationServiceImpl
                     payload.questionText.isBlank()) {
                 throw new ApiException(
                         HttpStatus.BAD_GATEWAY,
-                        "NEXAI không trả về câu hỏi hop le."
+                        "NEXAI không trả về câu hỏi hợp lệ."
                 );
             }
 
@@ -119,7 +119,7 @@ public class QuestionGenerationServiceImpl
         } catch (Exception ex) {
             throw new ApiException(
                     HttpStatus.BAD_GATEWAY,
-                    "Không the phân tích JSON câu hỏi tu NEXAI."
+                    "Không thể phân tích JSON câu hỏi từ NEXAI."
             );
         }
     }

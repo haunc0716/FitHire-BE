@@ -92,7 +92,7 @@ public class SpeechTranscriptionOrchestrator {
             throw new SpeechException(
                     HttpStatus.BAD_GATEWAY,
                     SpeechErrorCode.STT_PROVIDER_ERROR,
-                    "Khong the xu ly giong noi hien tai."
+                    "Không thể xử lý giọng nói hiện tại."
             );
         }
     }

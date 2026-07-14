@@ -58,7 +58,7 @@ public class OpenAiInterviewClient implements InterviewAiProvider {
         if (prompt == null || prompt.isBlank()) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
-                    "Prompt không hop le."
+                    "Prompt không hợp lệ."
             );
         }
 
@@ -127,7 +127,7 @@ public class OpenAiInterviewClient implements InterviewAiProvider {
                 if (rawBody == null || rawBody.isBlank()) {
                     throw new ApiException(
                             HttpStatus.BAD_GATEWAY,
-                            "NEXAI trả về du lieu rong."
+                            "NEXAI trả về dữ liệu rỗng."
                     );
                 }
 
@@ -212,7 +212,7 @@ public class OpenAiInterviewClient implements InterviewAiProvider {
 
                 throw new ApiException(
                         HttpStatus.BAD_GATEWAY,
-                        "Không the kết nối den NEXAI."
+                        "Không thể kết nối đến NEXAI."
                 );
             } catch (RuntimeException ex) {
                 aiUsageLogService.log(
@@ -342,12 +342,12 @@ public class OpenAiInterviewClient implements InterviewAiProvider {
                 if (!errorMessage.isBlank()) {
                     throw new ApiException(
                             HttpStatus.BAD_GATEWAY,
-                            "NEXAI loi: " + errorMessage
+                            "NEXAI lỗi: " + errorMessage
                     );
                 }
                 throw new ApiException(
                         HttpStatus.BAD_GATEWAY,
-                        "NEXAI không trả về câu trả lời hop le."
+                        "NEXAI không trả về câu trả lời hợp lệ."
                 );
             }
 
@@ -361,7 +361,7 @@ public class OpenAiInterviewClient implements InterviewAiProvider {
             if (content.isBlank()) {
                 throw new ApiException(
                         HttpStatus.BAD_GATEWAY,
-                        "NEXAI trả về nội dung rong."
+                        "NEXAI trả về nội dung rỗng."
                 );
             }
 
@@ -371,7 +371,7 @@ public class OpenAiInterviewClient implements InterviewAiProvider {
         } catch (Exception ex) {
             throw new ApiException(
                     HttpStatus.BAD_GATEWAY,
-                    "Không the doc phan hoi tu NEXAI."
+                    "Không thể đọc phản hồi từ NEXAI."
             );
         }
     }
@@ -473,21 +473,21 @@ public class OpenAiInterviewClient implements InterviewAiProvider {
         if (statusCode == 401 || statusCode == 403) {
             return new ApiException(
                     HttpStatus.BAD_GATEWAY,
-                    "Xác thực NEXAI thất bại. Vui lòng kiem tra API key."
+                    "Xác thực NEXAI thất bại. Vui lòng kiểm tra API key."
             );
         }
 
         if (statusCode == 429) {
             return new ApiException(
                     HttpStatus.TOO_MANY_REQUESTS,
-                    "NEXAI dang quá tải hoac ban da vuot giới hạn. Vui lòng thu lai sau."
+                    "NEXAI đang quá tải hoặc bạn đã vượt giới hạn. Vui lòng thử lại sau."
             );
         }
 
         if (statusCode >= 500) {
             return new ApiException(
                     HttpStatus.BAD_GATEWAY,
-                    "NEXAI tạm thời loi. Vui lòng thu lai sau."
+                    "NEXAI tạm thời lỗi. Vui lòng thử lại sau."
             );
         }
 

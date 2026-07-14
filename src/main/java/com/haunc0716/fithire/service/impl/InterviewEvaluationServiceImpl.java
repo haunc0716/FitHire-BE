@@ -151,7 +151,7 @@ public class InterviewEvaluationServiceImpl
                     payload.feedback.isBlank()) {
                 throw new ApiException(
                         HttpStatus.BAD_GATEWAY,
-                        "NEXAI không trả về feedback hop le cho câu trả lời."
+                        "NEXAI không trả về feedback hợp lệ cho câu trả lời."
                 );
             }
 
@@ -171,7 +171,7 @@ public class InterviewEvaluationServiceImpl
         } catch (Exception ex) {
             throw new ApiException(
                     HttpStatus.BAD_GATEWAY,
-                    "Không the phân tích JSON danh gia tu NEXAI."
+                    "Không thể phân tích JSON đánh giá từ NEXAI."
             );
         }
     }
@@ -242,7 +242,7 @@ public class InterviewEvaluationServiceImpl
                     recommendations.isEmpty()) {
                 throw new ApiException(
                         HttpStatus.BAD_GATEWAY,
-                        "NEXAI không trả về bao cao tổng kết hop le."
+                        "NEXAI không trả về báo cáo tổng kết hợp lệ."
                 );
             }
 
@@ -258,7 +258,7 @@ public class InterviewEvaluationServiceImpl
         } catch (Exception ex) {
             throw new ApiException(
                     HttpStatus.BAD_GATEWAY,
-                    "Không the phân tích JSON bao cao tu NEXAI."
+                    "Không thể phân tích JSON báo cáo từ NEXAI."
             );
         }
     }
@@ -399,7 +399,7 @@ public class InterviewEvaluationServiceImpl
         }
 
         if (value == null || value.isBlank()) {
-            return "Ban co the chia se them mot vi du cu the lien quan den câu trả lời vua roi không?";
+            return "Bạn có thể chia sẻ thêm một ví dụ cụ thể liên quan đến câu trả lời vừa rồi không?";
         }
 
         String normalized =

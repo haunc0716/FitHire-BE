@@ -23,7 +23,7 @@ public class UnsupportedSpeechToTextService implements SpeechToTextService {
         throw new SpeechException(
                 HttpStatus.BAD_REQUEST,
                 SpeechErrorCode.STT_CONFIG_INVALID,
-                "Provider STT '" + speechToTextProperties.getProvider() + "' chua duoc ho tro."
+                "Provider STT '" + speechToTextProperties.getProvider() + "' chưa được hỗ trợ."
         );
     }
 }

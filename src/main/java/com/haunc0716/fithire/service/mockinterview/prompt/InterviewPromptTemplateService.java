@@ -149,7 +149,7 @@ public class InterviewPromptTemplateService {
         } catch (IOException ex) {
             throw new ApiException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Không the doc prompt template: " + templateName
+                    "Không thể đọc prompt template: " + templateName
             );
         }
     }

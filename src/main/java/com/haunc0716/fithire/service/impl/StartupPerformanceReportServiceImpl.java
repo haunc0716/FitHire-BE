@@ -37,7 +37,6 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Font;
@@ -523,14 +522,31 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
 
         private PdfWriter(PDDocument document) throws IOException {
             this.document = document;
-            this.regularFont = loadFont("C:\\Windows\\Fonts\\arial.ttf", PDType1Font.HELVETICA);
-            this.boldFont = loadFont("C:\\Windows\\Fonts\\arialbd.ttf", PDType1Font.HELVETICA_BOLD);
+            this.regularFont = loadFont(List.of(
+                    "C:\\Windows\\Fonts\\arial.ttf",
+                    "C:\\Windows\\Fonts\\segoeui.ttf",
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                    "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+                    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"
+            ));
+            this.boldFont = loadFont(List.of(
+                    "C:\\Windows\\Fonts\\arialbd.ttf",
+                    "C:\\Windows\\Fonts\\segoeuib.ttf",
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                    "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
+                    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
+            ));
             newPage();
         }
 
-        private PDFont loadFont(String path, PDFont fallback) throws IOException {
-            File fontFile = new File(path);
-            return fontFile.exists() ? PDType0Font.load(document, fontFile) : fallback;
+        private PDFont loadFont(List<String> candidatePaths) throws IOException {
+            for (String path : candidatePaths) {
+                File fontFile = new File(path);
+                if (fontFile.isFile()) {
+                    return PDType0Font.load(document, fontFile);
+                }
+            }
+            throw new IOException("Không tìm thấy font Unicode để xuất PDF tiếng Việt.");
         }
 
         private void title(String text) throws IOException {
