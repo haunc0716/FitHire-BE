@@ -6,6 +6,9 @@ import java.time.Instant;
 
 public record PaymentResponse(
         Long id,
+        Long userId,
+        String userFullName,
+        String userEmail,
         Long userSubscriptionId,
         Long amount,
         String currency,

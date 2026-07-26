@@ -93,6 +93,9 @@ public final class SubscriptionMapper {
     public static PaymentResponse toPaymentResponse(Payment entity) {
         return new PaymentResponse(
                 entity.getId(),
+                entity.getUser().getId(),
+                entity.getUser().getFullName(),
+                entity.getUser().getEmail(),
                 entity.getUserSubscription().getId(),
                 entity.getAmount(),
                 entity.getCurrency(),
