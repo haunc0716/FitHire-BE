@@ -67,9 +67,9 @@ services:
       APP_LOGGING_LEVEL_SPRING_SECURITY: INFO
 
       # === DATABASE (point to postgres service) ===
-      APP_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-fithire}
-      APP_DB_USERNAME: ${POSTGRES_USER:-postgres}
-      APP_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      APP_DB_URL: ${APP_DB_URL:-jdbc:postgresql://postgres:5432/fithire}
+      APP_DB_USERNAME: ${APP_DB_USERNAME:-postgres}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-postgres}
       APP_DB_DRIVER_CLASS_NAME: org.postgresql.Driver
 
       # === HIKARICP ===
