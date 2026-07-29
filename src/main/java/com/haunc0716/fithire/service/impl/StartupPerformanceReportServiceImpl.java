@@ -6,11 +6,13 @@ import com.haunc0716.fithire.entity.Payment;
 import com.haunc0716.fithire.entity.Subscription;
 import com.haunc0716.fithire.entity.UserExperienceSurvey;
 import com.haunc0716.fithire.enums.PaymentStatus;
-import com.haunc0716.fithire.repository.CvScoringSessionRepository;
-import com.haunc0716.fithire.repository.MockInterviewSessionRepository;
+import com.haunc0716.fithire.enums.Role;
+import com.haunc0716.fithire.enums.UserStatus;
+import com.haunc0716.fithire.repository.AiRequestTokenUsageRepository;
 import com.haunc0716.fithire.repository.PaymentRepository;
 import com.haunc0716.fithire.repository.UserExperienceSurveyRepository;
 import com.haunc0716.fithire.repository.UserRepository;
+import com.haunc0716.fithire.service.PaymentService;
 import com.haunc0716.fithire.service.StartupPerformanceReportService;
 import com.haunc0716.fithire.service.report.StartupPerformanceReportData;
 import com.haunc0716.fithire.service.report.StartupPerformanceReportData.SurveyRow;
@@ -63,9 +65,9 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
 
     private final UserRepository userRepository;
     private final PaymentRepository paymentRepository;
-    private final CvScoringSessionRepository cvScoringSessionRepository;
-    private final MockInterviewSessionRepository mockInterviewSessionRepository;
     private final UserExperienceSurveyRepository surveyRepository;
+    private final PaymentService paymentService;
+    private final AiRequestTokenUsageRepository aiRequestTokenUsageRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -107,7 +109,7 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
             writer.spacer();
 
             writer.heading("Tóm tắt điều hành");
-            writer.bullet("Tổng người dùng mới: " + data.totalUsers());
+            writer.bullet("Tổng người dùng: " + data.totalUsers());
             writer.bullet("Khách hàng trả phí: " + data.paidCustomers());
             writer.bullet("Doanh thu: " + formatMoney(data.revenue()));
             writer.bullet("Lượt chấm CV: " + data.cvAnalyses());
@@ -172,16 +174,21 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
 
             if (sections.contains("transactions")) {
                 writer.heading("Phụ lục giao dịch gần đây");
-                writer.table(List.of("ID", "Khách hàng", "Gói", "Số tiền", "Ngày"), data.transactions().stream()
+                writer.table(
+                        List.of("ID", "Khách hàng", "STK gửi", "Gói", "Số tiền", "Ngày"),
+                        List.of(32f, 132f, 92f, 70f, 86f, 120f),
+                        data.transactions().stream()
                         .limit(25)
                         .map(payment -> List.of(
                                 value(payment.paymentId()),
                                 payment.customerEmail(),
+                                safe(payment.senderAccountNumber()),
                                 payment.planCode(),
                                 formatMoney(payment.amount()),
                                 formatInstant(payment.paidAt() == null ? payment.createdAt() : payment.paidAt())
                         ))
-                        .toList());
+                        .toList()
+                );
                 writer.spacer();
             }
 
@@ -230,11 +237,12 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
             ));
 
             Sheet transactions = workbook.createSheet("Giao dich");
-            writeTable(transactions, headerStyle, List.of("Mã thanh toán", "Khách hàng", "Email", "Gói", "Số tiền", "Tiền tệ", "Ngày"), data.transactions().stream()
+            writeTable(transactions, headerStyle, List.of("Mã thanh toán", "Khách hàng", "Email", "STK người gửi", "Gói", "Số tiền", "Tiền tệ", "Ngày"), data.transactions().stream()
                     .map(payment -> List.of(
                             value(payment.paymentId()),
                             payment.customerName(),
                             payment.customerEmail(),
+                            safe(payment.senderAccountNumber()),
                             payment.planCode(),
                             value(payment.amount()),
                             payment.currency(),
@@ -268,39 +276,33 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
     }
 
     private StartupPerformanceReportData buildData(StartupPerformanceReportRequest request) {
+        paymentService.syncRecentSuccessfulPaymentsMissingSenderAccounts();
+
         LocalDate fromDate = request.fromDate();
         LocalDate toDate = request.toDate();
         if (toDate.isBefore(fromDate)) {
             throw new IllegalArgumentException("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.");
         }
 
-        Instant fromInstant = fromDate.atStartOfDay().toInstant(ZoneOffset.UTC);
-        Instant toInstant = toDate.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        LocalDateTime fromDateTime = fromDate.atStartOfDay();
-        LocalDateTime toDateTime = toDate.plusDays(1).atStartOfDay();
-
         List<Payment> successfulPayments = paymentRepository
-                .findByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(
-                        PaymentStatus.SUCCESS,
-                        fromInstant,
-                        toInstant
-                );
+                .findAllByStatusOrderByCreatedAtDesc(PaymentStatus.SUCCESS);
 
-        List<UserExperienceSurvey> surveys = surveyRepository
-                .findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(fromDateTime, toDateTime);
+        List<UserExperienceSurvey> surveys = surveyRepository.findAllByOrderByCreatedAtDesc();
 
-        long totalUsers = userRepository.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(fromInstant, toInstant);
-        long verifiedUsers = userRepository.countByEmailVerifiedTrueAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(fromInstant, toInstant);
-        long activeUsers = userRepository.countByLastLoginAtGreaterThanEqualAndLastLoginAtLessThan(fromInstant, toInstant);
+        long totalUsers = userRepository.countByRole(Role.USER);
+        long verifiedUsers = userRepository.countByRoleAndEmailVerifiedTrue(Role.USER);
+        long activeUsers = userRepository.countByRoleAndStatus(Role.USER, UserStatus.ACTIVE);
         long paidCustomers = successfulPayments.stream()
+                .filter(payment -> payment.getUser().getRole() == Role.USER)
                 .map(payment -> payment.getUser().getId())
                 .distinct()
                 .count();
         long revenue = successfulPayments.stream()
                 .mapToLong(payment -> payment.getAmount() == null ? 0L : payment.getAmount())
                 .sum();
-        long cvAnalyses = cvScoringSessionRepository.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(fromDateTime, toDateTime);
-        long mockInterviews = mockInterviewSessionRepository.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(fromDateTime, toDateTime);
+        List<Object[]> featureUsageStats = aiRequestTokenUsageRepository.findFeatureUsageStats();
+        long cvAnalyses = featureUsageRequestCount(featureUsageStats, "CV_SCORING");
+        long mockInterviews = featureUsageRequestCount(featureUsageStats, "MOCK_INTERVIEW");
 
         Map<String, Long> revenueByPlan = successfulPayments.stream()
                 .collect(Collectors.groupingBy(
@@ -327,6 +329,7 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
                         planName(payment),
                         payment.getAmount(),
                         payment.getCurrency(),
+                        payment.getSenderAccountNumber(),
                         payment.getPaidAt(),
                         payment.getCreatedAt()
                 ))
@@ -385,6 +388,24 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
                 transactionRows,
                 surveyRows
         );
+    }
+
+    private long featureUsageRequestCount(List<Object[]> featureUsageStats, String useCase) {
+        return featureUsageStats.stream()
+                .filter(row -> useCase.equals(String.valueOf(row[0])))
+                .findFirst()
+                .map(row -> toLong(row[2]))
+                .orElse(0L);
+    }
+
+    private long toLong(Object value) {
+        if (value == null) {
+            return 0L;
+        }
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        return Long.parseLong(String.valueOf(value));
     }
 
     private Map<String, Long> sortByValueDesc(Map<String, Long> input) {
@@ -572,21 +593,34 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
 
             float tableWidth = PDRectangle.LETTER.getWidth() - 80;
             float columnWidth = tableWidth / headers.size();
+            List<Float> columnWidths = headers.stream()
+                    .map(ignored -> columnWidth)
+                    .toList();
+            table(headers, columnWidths, rows);
+        }
+
+        private void table(List<String> headers, List<Float> columnWidths, List<List<String>> rows) throws IOException {
+            if (headers.isEmpty()) {
+                return;
+            }
+
             ensureSpace(32);
-            writeRow(headers, columnWidth, boldFont);
+            writeRow(headers, columnWidths, boldFont);
             for (List<String> row : rows) {
-                writeRow(row, columnWidth, regularFont);
+                writeRow(row, columnWidths, regularFont);
             }
         }
 
-        private void writeRow(List<String> cells, float columnWidth, PDFont font) throws IOException {
+        private void writeRow(List<String> cells, List<Float> columnWidths, PDFont font) throws IOException {
             ensureSpace(18);
             float x = 40;
-            for (String cell : cells) {
+            for (int index = 0; index < cells.size(); index++) {
+                float columnWidth = index < columnWidths.size() ? columnWidths.get(index) : 70f;
+                String cell = cells.get(index);
                 content.beginText();
                 content.setFont(font, 8);
                 content.newLineAtOffset(x, y);
-                content.showText(truncate(cell, 24));
+                content.showText(truncateToWidth(cell, font, 8, columnWidth - 6));
                 content.endText();
                 x += columnWidth;
             }
@@ -621,6 +655,29 @@ public class StartupPerformanceReportServiceImpl implements StartupPerformanceRe
                 return text == null ? "" : text;
             }
             return text.substring(0, Math.max(0, maxLength - 3)) + "...";
+        }
+
+        private String truncateToWidth(String text, PDFont font, int fontSize, float maxWidth) throws IOException {
+            String safeText = text == null ? "" : text;
+            if (textWidth(safeText, font, fontSize) <= maxWidth) {
+                return safeText;
+            }
+
+            String suffix = "...";
+            float suffixWidth = textWidth(suffix, font, fontSize);
+            StringBuilder builder = new StringBuilder();
+            for (int index = 0; index < safeText.length(); index++) {
+                char next = safeText.charAt(index);
+                if (textWidth(builder + String.valueOf(next), font, fontSize) + suffixWidth > maxWidth) {
+                    break;
+                }
+                builder.append(next);
+            }
+            return builder + suffix;
+        }
+
+        private float textWidth(String text, PDFont font, int fontSize) throws IOException {
+            return font.getStringWidth(text == null ? "" : text) / 1000 * fontSize;
         }
 
         private void ensureSpace(float required) throws IOException {

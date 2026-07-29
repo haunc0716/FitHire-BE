@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import vn.payos.model.webhooks.WebhookData;
+import vn.payos.model.v2.paymentRequests.Transaction;
 
 import org.springframework.http.HttpStatus;
 
@@ -30,6 +31,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -114,7 +116,7 @@ public class PaymentService {
      * cung cap orderCode + paymentLinkId (id cua PayOS), khong co paymentId
      * noi bo cua DB. Neu payment con PENDING, se sync voi PayOS truoc khi tra ve.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public PaymentResponse getPaymentByOrderCodeForOwner(Long userId, Long orderCode) {
         Payment payment = paymentRepository.findByOrderCodeAndUser_Id(orderCode, userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
@@ -139,6 +141,7 @@ public class PaymentService {
             }
 
             if (status == vn.payos.model.v2.paymentRequests.PaymentLinkStatus.PAID) {
+                applySenderAccountInfo(payment, data.getTransactions());
                 activateSubscriptionForSuccess(payment, data.getId());
                 paymentRepository.save(payment);
             } else if (status == vn.payos.model.v2.paymentRequests.PaymentLinkStatus.CANCELLED
@@ -185,6 +188,32 @@ public class PaymentService {
         }
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void syncRecentSuccessfulPaymentsMissingSenderAccounts() {
+        List<Payment> payments = paymentRepository
+                .findTop50ByStatusAndOrderCodeIsNotNullAndSenderAccountNumberIsNullOrderByCreatedAtDesc(PaymentStatus.SUCCESS);
+
+        for (Payment payment : payments) {
+            syncSenderAccountInfoWithPayOS(payment);
+        }
+    }
+
+    private void syncSenderAccountInfoWithPayOS(Payment payment) {
+        if (payment.getOrderCode() == null || hasText(payment.getSenderAccountNumber())) {
+            return;
+        }
+
+        try {
+            vn.payos.model.v2.paymentRequests.PaymentLink data = payOSService.getPayOS()
+                    .paymentRequests()
+                    .get(payment.getOrderCode());
+            applySenderAccountInfo(payment, data.getTransactions());
+            paymentRepository.save(payment);
+        } catch (Exception e) {
+            System.err.println("Failed to sync sender account for order " + payment.getOrderCode() + ": " + e.getMessage());
+        }
+    }
+
     @Transactional
     public void handlePayosWebhook(WebhookData data) {
         Payment payment = paymentRepository.findByOrderCode(data.getOrderCode())
@@ -196,6 +225,7 @@ public class PaymentService {
         }
 
         if ("00".equals(data.getCode())) {
+            applySenderAccountInfo(payment, data);
             activateSubscriptionForSuccess(payment, data.getPaymentLinkId());
         } else {
             markFailed(payment);
@@ -249,7 +279,7 @@ public class PaymentService {
         return SubscriptionMapper.toPaymentResponse(payment);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PagedResponse<PaymentResponse> getMyPaymentHistory(
             Long userId,
             PaymentStatus status,
@@ -271,7 +301,7 @@ public class PaymentService {
         return PagedResponse.from(paymentPage, normalizedSortBy, direction);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public com.haunc0716.fithire.dto.subscription.response.PaymentSummaryResponse getPaymentSummaryForUser(
             Long userId) {
         syncPendingPaymentsForUser(userId);
@@ -295,7 +325,7 @@ public class PaymentService {
                 .build();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PagedResponse<PaymentResponse> getAdminPaymentHistory(
             PaymentStatus status,
             LocalDate fromDate,
@@ -305,6 +335,7 @@ public class PaymentService {
             String sortBy,
             String sortDirection) {
         syncAllPendingPayments();
+        syncRecentSuccessfulPaymentsMissingSenderAccounts();
 
         Sort.Direction direction = parseSortDirection(sortDirection);
         String normalizedSortBy = normalizeSortBy(sortBy);
@@ -316,12 +347,13 @@ public class PaymentService {
         return PagedResponse.from(paymentPage, normalizedSortBy, direction);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PaymentResponse getPaymentDetailForAdmin(Long paymentId) {
         syncAllPendingPayments();
 
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found."));
+        syncSenderAccountInfoWithPayOS(payment);
         return SubscriptionMapper.toPaymentResponse(payment);
     }
 
@@ -369,6 +401,39 @@ public class PaymentService {
             start = now;
         }
         userSubscription.setEndDate(start.plusSeconds(subscription.getDurationDays() * 86400L));
+    }
+
+    private void applySenderAccountInfo(Payment payment, WebhookData data) {
+        if (data == null) {
+            return;
+        }
+        setIfPresent(payment::setSenderAccountNumber, data.getCounterAccountNumber());
+        setIfPresent(payment::setSenderAccountName, data.getCounterAccountName());
+        setIfPresent(payment::setSenderBankName, data.getCounterAccountBankName());
+    }
+
+    private void applySenderAccountInfo(Payment payment, List<Transaction> transactions) {
+        if (transactions == null || transactions.isEmpty()) {
+            return;
+        }
+        transactions.stream()
+                .filter(transaction -> transaction != null && transaction.getCounterAccountNumber() != null && !transaction.getCounterAccountNumber().isBlank())
+                .findFirst()
+                .ifPresent(transaction -> {
+                    setIfPresent(payment::setSenderAccountNumber, transaction.getCounterAccountNumber());
+                    setIfPresent(payment::setSenderAccountName, transaction.getCounterAccountName());
+                    setIfPresent(payment::setSenderBankName, transaction.getCounterAccountBankName());
+                });
+    }
+
+    private void setIfPresent(java.util.function.Consumer<String> setter, String value) {
+        if (hasText(value)) {
+            setter.accept(value.trim());
+        }
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     private void markFailed(Payment payment) {

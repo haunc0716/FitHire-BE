@@ -18,6 +18,9 @@ public interface UserExperienceSurveyRepository extends JpaRepository<UserExperi
     List<UserExperienceSurvey> findTop100ByOrderByCreatedAtDesc();
 
     @EntityGraph(attributePaths = {"user", "mockInterviewSession"})
+    List<UserExperienceSurvey> findAllByOrderByCreatedAtDesc();
+
+    @EntityGraph(attributePaths = {"user", "mockInterviewSession"})
     List<UserExperienceSurvey> findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(
             LocalDateTime from,
             LocalDateTime to

@@ -39,6 +39,7 @@ public record StartupPerformanceReportData(
             String planName,
             Long amount,
             String currency,
+            String senderAccountNumber,
             Instant paidAt,
             Instant createdAt
     ) {

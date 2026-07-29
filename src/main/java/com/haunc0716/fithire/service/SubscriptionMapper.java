@@ -110,6 +110,9 @@ public final class SubscriptionMapper {
                 entity.getBankName(),
                 entity.getAccountName(),
                 entity.getAccountNumber(),
+                entity.getSenderAccountNumber(),
+                entity.getSenderAccountName(),
+                entity.getSenderBankName(),
                 entity.getTransferContent(),
                 entity.getUserSubscription().getSubscription().getName(),
                 entity.getUserSubscription().getSubscription().getCode()

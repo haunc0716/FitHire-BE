@@ -3,6 +3,7 @@ package com.haunc0716.fithire.service.impl;
 import com.haunc0716.fithire.dto.admin.response.DashboardStatsResponse;
 import com.haunc0716.fithire.entity.Payment;
 import com.haunc0716.fithire.enums.PaymentStatus;
+import com.haunc0716.fithire.enums.Role;
 import com.haunc0716.fithire.repository.AiRequestTokenUsageRepository;
 import com.haunc0716.fithire.repository.AiUsageLogRepository;
 import com.haunc0716.fithire.repository.PaymentRepository;
@@ -32,7 +33,7 @@ public class AdminStatisticsServiceImpl implements AdminStatisticsService {
         Instant fromInstant = fromDate != null ? fromDate.atStartOfDay().toInstant(ZoneOffset.UTC) : null;
         Instant toInstant = toDate != null ? toDate.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC) : null;
 
-        Long totalUsers = userRepository.count();
+        Long totalUsers = userRepository.countByRole(Role.USER);
         Long totalPayments = paymentRepository.count();
         Long successfulPayments = paymentRepository.countByStatus(PaymentStatus.SUCCESS);
         Long pendingPayments = paymentRepository.countByStatus(PaymentStatus.PENDING);

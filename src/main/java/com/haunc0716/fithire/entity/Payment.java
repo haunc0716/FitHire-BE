@@ -77,6 +77,15 @@ public class Payment {
     @Column(name = "account_number", length = 50)
     private String accountNumber;
 
+    @Column(name = "sender_account_number", length = 50)
+    private String senderAccountNumber;
+
+    @Column(name = "sender_account_name", length = 100)
+    private String senderAccountName;
+
+    @Column(name = "sender_bank_name", length = 100)
+    private String senderBankName;
+
     @Column(name = "transfer_content", length = 100)
     private String transferContent;
 

@@ -1,6 +1,8 @@
 package com.haunc0716.fithire.repository;
 
 import com.haunc0716.fithire.entity.User;
+import com.haunc0716.fithire.enums.Role;
+import com.haunc0716.fithire.enums.UserStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -21,9 +23,20 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     long countByLastLoginAtGreaterThanEqualAndLastLoginAtLessThan(Instant from, Instant to);
 
+    long countByEmailVerifiedTrue();
+
+    long countByStatus(UserStatus status);
+
+    long countByRole(Role role);
+
+    long countByRoleAndEmailVerifiedTrue(Role role);
+
+    long countByRoleAndStatus(Role role, UserStatus status);
+
     @Query(value = """
         SELECT DATE(created_at) as date, COUNT(*) as count 
         FROM users 
+        WHERE role = 'USER'
         GROUP BY DATE(created_at) 
         ORDER BY DATE(created_at) DESC 
         LIMIT 30
@@ -34,6 +47,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
         SELECT DATE(created_at) as date, COUNT(*) as count 
         FROM users 
         WHERE created_at >= ?1 AND created_at < ?2 
+        AND role = 'USER'
         GROUP BY DATE(created_at) 
         ORDER BY DATE(created_at) ASC
         """, nativeQuery = true)

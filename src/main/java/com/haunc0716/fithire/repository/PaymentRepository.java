@@ -25,6 +25,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
     
     List<Payment> findAllByStatusAndCreatedAtBefore(PaymentStatus status, Instant cutoffTime);
 
+    List<Payment> findTop50ByStatusAndOrderCodeIsNotNullAndSenderAccountNumberIsNullOrderByCreatedAtDesc(PaymentStatus status);
+
     @Query("SELECT COUNT(p) FROM Payment p WHERE p.status = :status")
     Long countByStatus(PaymentStatus status);
 
@@ -48,6 +50,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
 
     @Query("SELECT p FROM Payment p WHERE p.status = :status")
     List<Payment> findAllByStatus(PaymentStatus status);
+
+    List<Payment> findAllByStatusOrderByCreatedAtDesc(PaymentStatus status);
 
     List<Payment> findByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(
             PaymentStatus status,

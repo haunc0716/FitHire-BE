@@ -23,6 +23,9 @@ public record PaymentResponse(
         String bankName,
         String accountName,
         String accountNumber,
+        String senderAccountNumber,
+        String senderAccountName,
+        String senderBankName,
         String transferContent,
         String planName,
         String planCode
