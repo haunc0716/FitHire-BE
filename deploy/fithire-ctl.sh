@@ -17,6 +17,32 @@ NC='\033[0m'
 log()   { echo -e "${GREEN}[$(date +'%H:%M:%S')]${NC} $1"; }
 warn()  { echo -e "${YELLOW}[WARN]${NC} $1"; }
 
+sync_runtime_env() {
+    if [ ! -f "$ENV_FILE" ]; then
+        echo "Không tìm thấy $ENV_FILE"
+        exit 1
+    fi
+
+    DB_PASS="$(awk -F= '$1=="APP_DB_PASSWORD"{print substr($0,index($0,"=")+1)}' "$ENV_FILE" | tail -n1)"
+    if [ -z "$DB_PASS" ]; then
+        DB_PASS="$(awk -F= '$1=="POSTGRES_PASSWORD"{print substr($0,index($0,"=")+1)}' "$ENV_FILE" | tail -n1)"
+    fi
+    if [ -z "$DB_PASS" ] && docker ps -a --format '{{.Names}}' | grep -qx fithire-postgres; then
+        DB_PASS="$(docker inspect fithire-postgres --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^POSTGRES_PASSWORD=//p' | head -n1)"
+    fi
+    if [ -z "$DB_PASS" ]; then
+        echo "Thiếu mật khẩu DB. Hãy set APP_DB_PASSWORD trong $ENV_FILE"
+        exit 1
+    fi
+
+    TMP_ENV="$(mktemp)"
+    awk -F= '$1!="APP_DB_PASSWORD" && $1!="APP_AUTH_ACCESS_TOKEN_EXPIRATION_MINUTES"{print}' "$ENV_FILE" > "$TMP_ENV"
+    printf 'APP_DB_PASSWORD=%s\n' "$DB_PASS" >> "$TMP_ENV"
+    printf 'APP_AUTH_ACCESS_TOKEN_EXPIRATION_MINUTES=120\n' >> "$TMP_ENV"
+    mv "$TMP_ENV" "$ENV_FILE"
+    log "✅ Đã đồng bộ APP_DB_PASSWORD và token timeout 120 phút."
+}
+
 case "$1" in
   start)
     log "Khởi động services..."
@@ -68,6 +94,7 @@ case "$1" in
   update)
     log "Update code & restart..."
     git pull 2>/dev/null || warn "Không tìm thấy git repo, bỏ qua git pull"
+    sync_runtime_env
     docker compose --env-file $ENV_FILE build --no-cache
     docker compose --env-file $ENV_FILE up -d
     log "✅ Update xong."
