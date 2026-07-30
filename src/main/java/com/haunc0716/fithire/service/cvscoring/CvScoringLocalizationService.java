@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringDetailResponse;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringLocalizedContentResponse;
 import com.haunc0716.fithire.enums.AiUseCase;
-import com.haunc0716.fithire.service.InterviewAiClient;
+import com.haunc0716.fithire.service.CvAiClient;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -20,7 +20,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CvScoringLocalizationService {
 
-    private final InterviewAiClient interviewAiClient;
+    private final CvAiClient cvAiClient;
     private final ObjectMapper objectMapper;
 
     public CvScoringLocalizedContentResponse localize(
@@ -52,7 +52,7 @@ public class CvScoringLocalizationService {
 
         try {
             String prompt = buildPrompt(normalizedLanguage, payload);
-            String rawJson = interviewAiClient.generateJson(
+            String rawJson = cvAiClient.generateJson(
                     prompt,
                     AiUseCase.CV_SCORING,
                     userId,

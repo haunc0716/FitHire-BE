@@ -1,5 +1,7 @@
 package com.haunc0716.fithire.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.haunc0716.fithire.configuration.AtsV2ScoringProperties;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringDetailResponse;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringHistoryItemResponse;
 import com.haunc0716.fithire.dto.cvscoring.CvScoringLocalizedContentResponse;
@@ -18,11 +20,12 @@ import com.haunc0716.fithire.repository.CvScoringFeedbackRepository;
 import com.haunc0716.fithire.repository.CvScoringSessionRepository;
 import com.haunc0716.fithire.service.CvScoringService;
 import com.haunc0716.fithire.service.CvTextExtractorService;
-import com.haunc0716.fithire.service.InterviewAiClient;
+import com.haunc0716.fithire.service.CvAiClient;
 import com.haunc0716.fithire.service.UsageTrackingService;
 import com.haunc0716.fithire.service.UserService;
-import com.haunc0716.fithire.service.cvscoring.AiFeedbackService;
-import com.haunc0716.fithire.service.cvscoring.AtsScoringService;
+import com.haunc0716.fithire.service.cvscoring.AtsV2FeedbackService;
+import com.haunc0716.fithire.service.cvscoring.AtsV2ScoringService;
+import com.haunc0716.fithire.service.cvscoring.CvJdSemanticAnalysisService;
 import com.haunc0716.fithire.service.cvscoring.CvDomainDetectionService;
 import com.haunc0716.fithire.service.cvscoring.CvDomainProfileService;
 import com.haunc0716.fithire.service.cvscoring.CvLanguageDetector;
@@ -30,6 +33,8 @@ import com.haunc0716.fithire.service.cvscoring.CvParsingService;
 import com.haunc0716.fithire.service.cvscoring.CvScoringLocalizationService;
 import com.haunc0716.fithire.service.cvscoring.model.AiFeedbackResult;
 import com.haunc0716.fithire.service.cvscoring.model.AtsAnalysisResult;
+import com.haunc0716.fithire.service.cvscoring.model.AtsV2ScoreResult;
+import com.haunc0716.fithire.service.cvscoring.model.CvJdSemanticAnalysis;
 import com.haunc0716.fithire.service.cvscoring.model.CvDomainDetectionResult;
 import com.haunc0716.fithire.service.cvscoring.model.CvDomainProfile;
 import com.haunc0716.fithire.service.cvscoring.model.ParsedCvData;
@@ -53,6 +58,7 @@ public class CvScoringServiceImpl
         implements CvScoringService {
 
     private static final int MAX_CV_CHARS = 30000;
+    private static final int MAX_JD_CHARS = 12000;
     private static final String LIST_SEPARATOR = " || ";
     private static final String DEFAULT_LANGUAGE_CODE = "vi";
 
@@ -61,10 +67,13 @@ public class CvScoringServiceImpl
     private final CvDomainDetectionService cvDomainDetectionService;
     private final CvDomainProfileService cvDomainProfileService;
     private final CvLanguageDetector cvLanguageDetector;
-    private final AtsScoringService atsScoringService;
-    private final AiFeedbackService aiFeedbackService;
+    private final CvJdSemanticAnalysisService semanticAnalysisService;
+    private final AtsV2ScoringService atsV2ScoringService;
+    private final AtsV2FeedbackService atsV2FeedbackService;
     private final CvScoringLocalizationService localizationService;
-    private final InterviewAiClient interviewAiClient;
+    private final CvAiClient cvAiClient;
+    private final ObjectMapper objectMapper;
+    private final AtsV2ScoringProperties scoringWeights;
 
     private final CvScoringSessionRepository sessionRepository;
     private final CvScoringDetailRepository detailRepository;
@@ -77,7 +86,8 @@ public class CvScoringServiceImpl
     @jakarta.transaction.Transactional
     public CvScoringResponse scoreCv(
             Long userId,
-            MultipartFile file
+            MultipartFile file,
+            String jobDescription
     ) {
 
         FileValidatorUtil.validate(file);
@@ -98,6 +108,10 @@ public class CvScoringServiceImpl
         }
 
         CvScoringSession session = new CvScoringSession();
+        String normalizedJobDescription = truncateText(
+                sanitizeForPersistence(Objects.requireNonNullElse(jobDescription, "")),
+                MAX_JD_CHARS
+        );
         session.setUser(user);
         session.setOriginalFileName(
                 sanitizeForPersistence(file.getOriginalFilename())
@@ -106,8 +120,10 @@ public class CvScoringServiceImpl
                 sanitizeForPersistence(file.getContentType())
         );
         session.setExtractedText(extractedText);
-        session.setAiProvider(interviewAiClient.provider());
-        session.setAiModel(interviewAiClient.model());
+        session.setJobDescription(normalizedJobDescription);
+        session.setScoringVersion(AtsV2ScoreResult.SCORING_VERSION);
+        session.setAiProvider(cvAiClient.provider());
+        session.setAiModel(cvAiClient.model());
         session.setStatus(CvScoringStatus.PROCESSING);
         sessionRepository.save(session);
 
@@ -130,32 +146,38 @@ public class CvScoringServiceImpl
                             domainDetectionResult.getDomain()
                     );
 
-            AtsAnalysisResult atsAnalysisResult =
-                    atsScoringService.analyze(
+            CvJdSemanticAnalysis semanticAnalysis =
+                    semanticAnalysisService.analyze(
+                            scoringText,
+                            normalizedJobDescription,
                             parsedCvData,
-                            null,
-                            domainProfile
-                    );
-
-            AiFeedbackResult aiFeedbackResult =
-                    aiFeedbackService.generateFeedback(
-                            atsAnalysisResult,
-                            null,
-                            domainProfile,
                             userId,
                             session.getId().toString()
                     );
 
-            session.setOverallScore(atsAnalysisResult.getTotalScore());
+            AtsV2ScoreResult scoreResult =
+                    atsV2ScoringService.score(parsedCvData, semanticAnalysis);
+
+            AiFeedbackResult aiFeedbackResult =
+                    atsV2FeedbackService.generate(
+                            scoreResult,
+                            semanticAnalysis,
+                            normalizedJobDescription,
+                            userId,
+                            session.getId().toString()
+                    );
+
+            session.setOverallScore(scoreResult.getTotalScore());
             session.setDetectedDomain(domainProfile.getDomain().code());
             session.setDetectedLanguage(detectedLanguage);
             session.setDomainConfidence(domainDetectionResult.getConfidence());
-            session.setAppliedRubric(domainProfile.getRubricCode());
+            session.setAppliedRubric(v2RubricCode());
+            session.setAnalysisJson(serializeAnalysis(semanticAnalysis));
             session.setStatus(CvScoringStatus.COMPLETED);
             sessionRepository.save(session);
 
             List<CvScoringDetailResponse> details =
-                    saveDetails(session, atsAnalysisResult, domainProfile, DEFAULT_LANGUAGE_CODE);
+                    saveV2Details(session, scoreResult, DEFAULT_LANGUAGE_CODE);
 
             saveFeedbacks(session, aiFeedbackResult, DEFAULT_LANGUAGE_CODE);
 
@@ -166,16 +188,16 @@ public class CvScoringServiceImpl
                             strengthsOf(aiFeedbackResult),
                             weaknessesOf(aiFeedbackResult),
                             suggestionsOf(aiFeedbackResult),
-                            defaultList(atsAnalysisResult.getMissingKeywords()),
-                            defaultList(atsAnalysisResult.getMissingSections()),
-                            defaultList(atsAnalysisResult.getDetectedSkills()),
+                            defaultList(scoreResult.getMissingKeywords()),
+                            defaultList(scoreResult.getMissingSections()),
+                            defaultList(scoreResult.getDetectedSkills()),
                             details,
                             userId
                     );
 
-            return buildResponse(
+            return buildV2Response(
                     session.getId(),
-                    atsAnalysisResult,
+                    scoreResult,
                     aiFeedbackResult,
                     details,
                     domainProfile,
@@ -209,6 +231,7 @@ public class CvScoringServiceImpl
                                 .sessionId(historyItem.getSessionId())
                                 .originalFileName(historyItem.getOriginalFileName())
                                 .overallScore(historyItem.getOverallScore())
+                                .scoringVersion(historyItem.getScoringVersion() == null ? 1 : historyItem.getScoringVersion())
                                 .status(historyItem.getStatus() == null ? null : historyItem.getStatus().name())
                                 .detectedDomain(historyItem.getDetectedDomain())
                                 .domainConfidence(historyItem.getDomainConfidence())
@@ -265,9 +288,25 @@ public class CvScoringServiceImpl
         Integer sectionScore = findScoreByKey(persistedDetails, "sections", DEFAULT_LANGUAGE_CODE);
         Integer keywordScore = findScoreByKey(persistedDetails, "keywords", DEFAULT_LANGUAGE_CODE);
         Integer contentScore = findScoreByKey(persistedDetails, "content", DEFAULT_LANGUAGE_CODE);
+        Integer scoringVersion = session.getScoringVersion() == null ? 1 : session.getScoringVersion();
+        Integer experienceScore = findScoreByKey(persistedDetails, "experience_match", DEFAULT_LANGUAGE_CODE);
+        Integer educationScore = findScoreByKey(persistedDetails, "education_match", DEFAULT_LANGUAGE_CODE);
+        Integer projectAchievementScore = findScoreByKey(persistedDetails, "project_achievement", DEFAULT_LANGUAGE_CODE);
+        Integer skillsCoverageScore = findScoreByKey(persistedDetails, "skills_coverage", DEFAULT_LANGUAGE_CODE);
+        Integer resumeQualityScore = findScoreByKey(persistedDetails, "resume_quality", DEFAULT_LANGUAGE_CODE);
+        Integer bonusScore = findScoreByKey(persistedDetails, "bonus_matching", DEFAULT_LANGUAGE_CODE);
+        if (scoringVersion >= AtsV2ScoreResult.SCORING_VERSION) {
+            keywordScore = findScoreByKey(persistedDetails, "keyword_match", DEFAULT_LANGUAGE_CODE);
+            formatScore = resumeQualityScore;
+            sectionScore = skillsCoverageScore;
+            contentScore = projectAchievementScore;
+        }
 
         List<String> missingKeywords =
                 parsePersistedList(findFeedbackByKey(persistedDetails, "missing_keywords", DEFAULT_LANGUAGE_CODE));
+
+        List<String> matchedKeywords =
+                parsePersistedList(findFeedbackByKey(persistedDetails, "matched_keywords", DEFAULT_LANGUAGE_CODE));
 
         List<String> missingSections =
                 parsePersistedList(findFeedbackByKey(persistedDetails, "missing_sections", DEFAULT_LANGUAGE_CODE));
@@ -316,21 +355,78 @@ public class CvScoringServiceImpl
                 .sessionId(sessionSummary.getId())
                 .totalScore(sessionSummary.getOverallScore())
                 .overallScore(sessionSummary.getOverallScore())
+                .scoringVersion(scoringVersion)
                 .formatScore(formatScore)
                 .sectionScore(sectionScore)
                 .keywordScore(keywordScore)
                 .contentScore(contentScore)
+                .experienceScore(experienceScore)
+                .educationScore(educationScore)
+                .projectAchievementScore(projectAchievementScore)
+                .skillsCoverageScore(skillsCoverageScore)
+                .resumeQualityScore(resumeQualityScore)
+                .bonusScore(bonusScore)
                 .detectedDomain(sessionSummary.getDetectedDomain())
                 .detectedLanguage(detectedLanguage)
                 .domainConfidence(sessionSummary.getDomainConfidence())
                 .appliedRubric(sessionSummary.getAppliedRubric())
                 .missingKeywords(missingKeywords)
+                .matchedKeywords(matchedKeywords)
                 .missingSections(missingSections)
                 .detectedSkills(detectedSkills)
                 .details(details)
                 .strengths(strengths)
                 .weaknesses(weaknesses)
                 .suggestions(suggestions)
+                .recommendations(suggestions)
+                .improvements(suggestions)
+                .localizedContent(localizedContent)
+                .build();
+    }
+
+    private CvScoringResponse buildV2Response(
+            UUID sessionId,
+            AtsV2ScoreResult score,
+            AiFeedbackResult feedback,
+            List<CvScoringDetailResponse> details,
+            CvDomainProfile domainProfile,
+            Double domainConfidence,
+            String detectedLanguage,
+            CvScoringLocalizedContentResponse localizedContent
+    ) {
+        List<String> strengths = defaultList(feedback.getStrengths());
+        List<String> weaknesses = defaultList(feedback.getWeaknesses());
+        List<String> suggestions = defaultList(feedback.getSuggestions());
+
+        return CvScoringResponse.builder()
+                .sessionId(sessionId)
+                .totalScore(score.getTotalScore())
+                .overallScore(score.getTotalScore())
+                .scoringVersion(AtsV2ScoreResult.SCORING_VERSION)
+                // Legacy fields remain populated for older clients.
+                .formatScore(score.getResumeQualityScore())
+                .sectionScore(score.getSkillsCoverageScore())
+                .keywordScore(score.getKeywordScore())
+                .contentScore(score.getProjectAchievementScore())
+                .experienceScore(score.getExperienceScore())
+                .educationScore(score.getEducationScore())
+                .projectAchievementScore(score.getProjectAchievementScore())
+                .skillsCoverageScore(score.getSkillsCoverageScore())
+                .resumeQualityScore(score.getResumeQualityScore())
+                .bonusScore(score.getBonusScore())
+                .detectedDomain(domainProfile.getDomain().code())
+                .detectedLanguage(detectedLanguage)
+                .domainConfidence(domainConfidence)
+                .appliedRubric(v2RubricCode())
+                .matchedKeywords(defaultList(score.getMatchedKeywords()))
+                .missingKeywords(defaultList(score.getMissingKeywords()))
+                .missingSections(defaultList(score.getMissingSections()))
+                .detectedSkills(defaultList(score.getDetectedSkills()))
+                .details(details)
+                .strengths(strengths)
+                .weaknesses(weaknesses)
+                .suggestions(suggestions)
+                .recommendations(suggestions)
                 .improvements(suggestions)
                 .localizedContent(localizedContent)
                 .build();
@@ -443,11 +539,90 @@ public class CvScoringServiceImpl
         return responses;
     }
 
+    private List<CvScoringDetailResponse> saveV2Details(
+            CvScoringSession session,
+            AtsV2ScoreResult score,
+            String languageCode
+    ) {
+        List<CvScoringDetailResponse> responses = new ArrayList<>();
+        responses.add(saveCategoryDetail(
+                session, "keyword_match", "Độ khớp từ khóa",
+                score.getKeywordScore(), scoringWeights.getKeyword(),
+                "So khớp từ khóa bắt buộc và ưu tiên trong JD bằng tên chuẩn và nhóm từ đồng nghĩa.",
+                "Chỉ bổ sung từ khóa còn thiếu khi chúng đúng với kinh nghiệm thực tế.", languageCode
+        ));
+        responses.add(saveCategoryDetail(
+                session, "experience_match", "Độ phù hợp kinh nghiệm",
+                score.getExperienceScore(), scoringWeights.getExperience(),
+                "Đánh giá mức độ phù hợp về số năm, vai trò, trách nhiệm và lĩnh vực.",
+                "Làm rõ phạm vi trách nhiệm và kết quả đạt được ở các vị trí liên quan.", languageCode
+        ));
+        responses.add(saveCategoryDetail(
+                session, "education_match", "Độ phù hợp học vấn",
+                score.getEducationScore(), scoringWeights.getEducation(),
+                "Đối chiếu bằng cấp và chuyên ngành với yêu cầu tuyển dụng.",
+                "Nêu rõ chuyên ngành, chương trình học hoặc môn học liên quan nếu phù hợp.", languageCode
+        ));
+        responses.add(saveCategoryDetail(
+                session, "project_achievement", "Dự án & thành tích",
+                score.getProjectAchievementScore(), scoringWeights.getProjectAchievement(),
+                "Kết hợp mức độ liên quan của dự án và chất lượng thành tích định lượng.",
+                "Ưu tiên dự án gần với JD và mô tả kết quả bằng số liệu có thể kiểm chứng.", languageCode
+        ));
+        responses.add(saveCategoryDetail(
+                session, "skills_coverage", "Mức độ bao phủ kỹ năng",
+                score.getSkillsCoverageScore(), scoringWeights.getSkillsCoverage(),
+                "Tỷ lệ kỹ năng bắt buộc và ưu tiên trong JD được CV bao phủ.",
+                "Sắp xếp kỹ năng theo mức độ liên quan với vị trí mục tiêu.", languageCode
+        ));
+        responses.add(saveCategoryDetail(
+                session, "resume_quality", "Chất lượng CV",
+                score.getResumeQualityScore(), scoringWeights.getResumeQuality(),
+                "Chấm bằng Java dựa trên cấu trúc mục, liên hệ, số liệu và khả năng đọc của ATS.",
+                "Dùng bố cục rõ ràng, tiêu đề chuẩn và mô tả thành tích bằng bullet.", languageCode
+        ));
+        responses.add(saveCategoryDetail(
+                session, "bonus_matching", "Điểm cộng phù hợp",
+                score.getBonusScore(), scoringWeights.getBonus(),
+                "Đánh giá chứng chỉ, ngoại ngữ, giải thưởng và yêu cầu ưu tiên trong JD.",
+                "Chỉ đưa vào các chứng chỉ và năng lực có bằng chứng thực tế.", languageCode
+        ));
+
+        saveListDetail(session, "matched_keywords", "Từ khóa phù hợp", score.getMatchedKeywords(), languageCode);
+        saveListDetail(session, "missing_keywords", "Từ khóa thiếu", score.getMissingKeywords(), languageCode);
+        saveListDetail(session, "missing_sections", "Mục còn thiếu", score.getMissingSections(), languageCode);
+        saveListDetail(session, "detected_skills", "Kỹ năng phát hiện", score.getDetectedSkills(), languageCode);
+        saveListDetail(session, "scoring_evidence", "Bằng chứng chấm điểm", score.getEvidence(), languageCode);
+        return responses;
+    }
+
     private CvScoringDetailResponse saveCategoryDetail(
             CvScoringSession session,
             String criteriaKey,
             String criteriaName,
             Integer score,
+            String feedback,
+            String suggestion,
+            String languageCode
+    ) {
+        return saveCategoryDetail(
+                session,
+                criteriaKey,
+                criteriaName,
+                score,
+                null,
+                feedback,
+                suggestion,
+                languageCode
+        );
+    }
+
+    private CvScoringDetailResponse saveCategoryDetail(
+            CvScoringSession session,
+            String criteriaKey,
+            String criteriaName,
+            Integer score,
+            Integer maxScore,
             String feedback,
             String suggestion,
             String languageCode
@@ -458,6 +633,7 @@ public class CvScoringServiceImpl
         detail.setCriteriaKey(criteriaKey);
         detail.setCriteriaName(criteriaName);
         detail.setScore(score);
+        detail.setMaxScore(maxScore);
         detail.setLanguageCode(normalizeLanguageCode(languageCode));
         detail.setFeedback(sanitizeForPersistence(feedback));
         detail.setSuggestion(sanitizeForPersistence(suggestion));
@@ -467,6 +643,7 @@ public class CvScoringServiceImpl
                 .criteriaKey(criteriaKey)
                 .criteriaName(criteriaName)
                 .score(score)
+                .maxScore(maxScore)
                 .feedback(feedback)
                 .suggestion(suggestion)
                 .build();
@@ -549,7 +726,14 @@ public class CvScoringServiceImpl
         return "format".equalsIgnoreCase(criteriaKey) ||
                 "sections".equalsIgnoreCase(criteriaKey) ||
                 "keywords".equalsIgnoreCase(criteriaKey) ||
-                "content".equalsIgnoreCase(criteriaKey);
+                "content".equalsIgnoreCase(criteriaKey) ||
+                "keyword_match".equalsIgnoreCase(criteriaKey) ||
+                "experience_match".equalsIgnoreCase(criteriaKey) ||
+                "education_match".equalsIgnoreCase(criteriaKey) ||
+                "project_achievement".equalsIgnoreCase(criteriaKey) ||
+                "skills_coverage".equalsIgnoreCase(criteriaKey) ||
+                "resume_quality".equalsIgnoreCase(criteriaKey) ||
+                "bonus_matching".equalsIgnoreCase(criteriaKey);
     }
 
     private Integer findScoreByKey(
@@ -696,6 +880,7 @@ public class CvScoringServiceImpl
                     detailResponse.getCriteriaKey(),
                     detailResponse.getCriteriaName(),
                     detailResponse.getScore(),
+                    detailResponse.getMaxScore(),
                     detailResponse.getFeedback(),
                     detailResponse.getSuggestion(),
                     languageCode
@@ -763,9 +948,10 @@ public class CvScoringServiceImpl
                 .map(detail ->
                         CvScoringDetailResponse.builder()
                                 .criteriaKey(detail.getCriteriaKey())
-                                .criteriaName(detail.getCriteriaName())
-                                .score(detail.getScore())
-                                .feedback(detail.getFeedback())
+                                 .criteriaName(detail.getCriteriaName())
+                                 .score(detail.getScore())
+                                 .maxScore(detail.getMaxScore())
+                                 .feedback(detail.getFeedback())
                                 .suggestion(detail.getSuggestion())
                                 .build()
                 )
@@ -924,12 +1110,39 @@ public class CvScoringServiceImpl
     private String truncateCvText(
             String cvText
     ) {
+        return truncateText(cvText, MAX_CV_CHARS);
+    }
 
-        if (cvText == null || cvText.length() <= MAX_CV_CHARS) {
-            return cvText == null ? "" : cvText;
+    private String truncateText(
+            String value,
+            int maxLength
+    ) {
+        if (value == null || value.length() <= maxLength) {
+            return value == null ? "" : value;
         }
+        return value.substring(0, maxLength);
+    }
 
-        return cvText.substring(0, MAX_CV_CHARS);
+    private String serializeAnalysis(
+            CvJdSemanticAnalysis semanticAnalysis
+    ) {
+        try {
+            return sanitizeForPersistence(objectMapper.writeValueAsString(semanticAnalysis));
+        } catch (Exception ignored) {
+            return "{}";
+        }
+    }
+
+    private String v2RubricCode() {
+        return "ATS_V2_HYBRID_%d_%d_%d_%d_%d_%d_%d".formatted(
+                scoringWeights.getKeyword(),
+                scoringWeights.getExperience(),
+                scoringWeights.getEducation(),
+                scoringWeights.getProjectAchievement(),
+                scoringWeights.getSkillsCoverage(),
+                scoringWeights.getResumeQuality(),
+                scoringWeights.getBonus()
+        );
     }
 
     private <T> List<T> defaultList(

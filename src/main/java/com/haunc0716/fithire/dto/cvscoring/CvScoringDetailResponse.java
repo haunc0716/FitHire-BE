@@ -17,6 +17,8 @@ public class CvScoringDetailResponse {
 
     private Integer score;
 
+    private Integer maxScore;
+
     private String feedback;
 
     private String suggestion;

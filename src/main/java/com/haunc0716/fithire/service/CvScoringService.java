@@ -10,7 +10,8 @@ public interface CvScoringService {
 
     CvScoringResponse scoreCv(
             Long userId,
-            MultipartFile file
+            MultipartFile file,
+            String jobDescription
     );
 
     Page<CvScoringHistoryItemResponse>

@@ -22,6 +22,15 @@ public class CvScoringSession extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String extractedText;
 
+    @Column(columnDefinition = "TEXT")
+    private String jobDescription;
+
+    @Column(columnDefinition = "TEXT")
+    private String analysisJson;
+
+    @Column
+    private Integer scoringVersion = 1;
+
     private Integer overallScore;
 
     private String aiProvider;
