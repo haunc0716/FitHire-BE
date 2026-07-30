@@ -3,7 +3,7 @@ package com.haunc0716.fithire.service.cvscoring;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.haunc0716.fithire.enums.AiUseCase;
 import com.haunc0716.fithire.enums.CvDomain;
-import com.haunc0716.fithire.service.InterviewAiClient;
+import com.haunc0716.fithire.service.CvAiClient;
 import com.haunc0716.fithire.service.cvscoring.model.CvDomainDetectionResult;
 import com.haunc0716.fithire.service.cvscoring.model.CvDomainProfile;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +26,7 @@ public class DefaultCvDomainDetectionService
     private static final double MIN_AI_CONFIDENCE = 0.55;
 
     private final CvDomainProfileService cvDomainProfileService;
-    private final InterviewAiClient interviewAiClient;
+    private final CvAiClient cvAiClient;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -195,7 +195,7 @@ public class DefaultCvDomainDetectionService
             );
 
             String rawJson =
-                    interviewAiClient.generateJson(
+                    cvAiClient.generateJson(
                             prompt,
                             AiUseCase.CV_DOMAIN_DETECTION,
                             userId,

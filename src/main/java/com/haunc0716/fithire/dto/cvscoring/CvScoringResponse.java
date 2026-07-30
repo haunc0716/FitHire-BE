@@ -16,6 +16,8 @@ public class CvScoringResponse {
 
     private Integer overallScore;
 
+    private Integer scoringVersion;
+
     private Integer formatScore;
 
     private Integer keywordScore;
@@ -23,6 +25,18 @@ public class CvScoringResponse {
     private Integer contentScore;
 
     private Integer sectionScore;
+
+    private Integer experienceScore;
+
+    private Integer educationScore;
+
+    private Integer projectAchievementScore;
+
+    private Integer skillsCoverageScore;
+
+    private Integer resumeQualityScore;
+
+    private Integer bonusScore;
 
     private String detectedDomain;
 
@@ -33,6 +47,8 @@ public class CvScoringResponse {
     private String appliedRubric;
 
     private List<String> missingKeywords;
+
+    private List<String> matchedKeywords;
 
     private List<String> missingSections;
 
@@ -45,6 +61,9 @@ public class CvScoringResponse {
     private List<String> weaknesses;
 
     private List<String> suggestions;
+
+    // ATS V2 name; suggestions remains for backward compatibility.
+    private List<String> recommendations;
 
     // Backward-compatible alias for previous frontend.
     private List<String> improvements;

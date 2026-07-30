@@ -20,6 +20,7 @@ public interface CvScoringSessionRepository
                 s.id as sessionId,
                 s.originalFileName as originalFileName,
                 s.overallScore as overallScore,
+                s.scoringVersion as scoringVersion,
                 s.status as status,
                 s.detectedDomain as detectedDomain,
                 s.domainConfidence as domainConfidence,
@@ -40,6 +41,7 @@ public interface CvScoringSessionRepository
                 s.id as id,
                 s.user.id as userId,
                 s.overallScore as overallScore,
+                s.scoringVersion as scoringVersion,
                 s.detectedDomain as detectedDomain,
                 s.domainConfidence as domainConfidence,
                 s.appliedRubric as appliedRubric

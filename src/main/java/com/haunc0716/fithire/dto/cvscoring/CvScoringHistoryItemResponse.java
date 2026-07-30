@@ -16,6 +16,8 @@ public class CvScoringHistoryItemResponse {
 
     private Integer overallScore;
 
+    private Integer scoringVersion;
+
     private String status;
 
     private String detectedDomain;

@@ -13,6 +13,8 @@ public interface CvScoringHistoryProjection {
 
     Integer getOverallScore();
 
+    Integer getScoringVersion();
+
     CvScoringStatus getStatus();
 
     String getDetectedDomain();

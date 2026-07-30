@@ -3,7 +3,7 @@ package com.haunc0716.fithire.service.cvscoring;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.haunc0716.fithire.enums.AiUseCase;
 import com.haunc0716.fithire.enums.CvDomain;
-import com.haunc0716.fithire.service.InterviewAiClient;
+import com.haunc0716.fithire.service.CvAiClient;
 import com.haunc0716.fithire.service.cvscoring.model.AiFeedbackResult;
 import com.haunc0716.fithire.service.cvscoring.model.AtsAnalysisResult;
 import com.haunc0716.fithire.service.cvscoring.model.CvDomainProfile;
@@ -19,7 +19,7 @@ import java.util.Locale;
 public class DefaultAiFeedbackService
         implements AiFeedbackService {
 
-    private final InterviewAiClient interviewAiClient;
+    private final CvAiClient cvAiClient;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -35,7 +35,7 @@ public class DefaultAiFeedbackService
 
         try {
             String rawJson =
-                    interviewAiClient.generateJson(
+                    cvAiClient.generateJson(
                             prompt,
                             AiUseCase.CV_SCORING,
                             userId,

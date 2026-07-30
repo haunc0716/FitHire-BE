@@ -10,6 +10,8 @@ public interface CvScoringSessionSummaryProjection {
 
     Integer getOverallScore();
 
+    Integer getScoringVersion();
+
     String getDetectedDomain();
 
     Double getDomainConfidence();

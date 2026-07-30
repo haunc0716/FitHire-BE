@@ -31,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
         MailProperties.class,
         CvAiProperties.class,
         CvGeminiProperties.class,
+        AtsV2ScoringProperties.class,
         InterviewAiProperties.class,
         InterviewOpenAiProperties.class,
         InterviewVoiceProperties.class,

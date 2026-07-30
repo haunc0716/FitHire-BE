@@ -48,14 +48,17 @@ public class CvScoringController {
             @AuthenticationPrincipal
             AuthUserPrincipal principal,
             @RequestParam("file")
-            MultipartFile file
+            MultipartFile file,
+            @RequestParam(value = "jobDescription", required = false)
+            String jobDescription
     ) {
 
         return ResponseEntity.ok(
                 cvScoringService
                         .scoreCv(
                                 principal.userId(),
-                                file
+                                file,
+                                jobDescription
                         )
         );
     }
